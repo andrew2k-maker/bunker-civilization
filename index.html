@@ -1,0 +1,2537 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>UNDERGROUND — Bunker Civilization</title>
+<style>
+:root{
+  --bg:#080b0d;--panel:#12191d;--panel2:#182126;--line:#34434a;
+  --text:#d8d9d2;--muted:#89949a;--gold:#d5ad5a;--green:#78b777;
+  --blue:#5b9db4;--danger:#b85e59;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+-webkit-font-smoothing:antialiased;touch-action:none;overscroll-behavior:none;user-select:none}
+button{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:grid;grid-template-rows:58px minmax(0,1fr) 40px;width:100vw;max-width:100%;height:100%;overflow:hidden}
+
+/* ---------- Header ---------- */
+header{position:relative;z-index:20;display:flex;width:100%;max-width:100vw;overflow:hidden;
+background:linear-gradient(180deg,#12191c,#0b1113 88%,#080c0d);
+border-bottom:2px solid #2e3b41;box-shadow:0 4px 18px #000a,inset 0 -1px 0 #ffffff08}
+header::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;
+background:linear-gradient(90deg,transparent,#d5ad5a55 18%,#d5ad5a88 50%,#d5ad5a55 82%,transparent)}
+.brand{position:relative;width:210px;display:flex;align-items:center;gap:10px;padding:0 14px;
+border-right:1px solid #2d393f;background:radial-gradient(120px 60px at 15% 50%,#d5ad5a14,transparent)}
+.brand .rad{position:relative;font-size:23px;color:var(--gold);
+text-shadow:0 0 10px #d5ad5a99,0 0 22px #d5ad5a44;animation:radpulse 2.6s ease-in-out infinite}
+@keyframes radpulse{0%,100%{opacity:.85;text-shadow:0 0 8px #d5ad5a88,0 0 16px #d5ad5a33}50%{opacity:1;text-shadow:0 0 14px #e8c878cc,0 0 30px #d5ad5a66}}
+.brand b{font-size:15px;letter-spacing:.06em;color:#e2bb63;text-shadow:0 0 12px #d5ad5a33}
+.brand .sub{position:absolute;left:14px;bottom:3px;font-size:7.5px;letter-spacing:.16em;color:#5c6a70}
+.stat{position:relative;min-width:125px;padding:6px 14px;border-right:1px solid #263136;
+display:flex;flex-direction:column;justify-content:center;
+background:linear-gradient(180deg,#ffffff04,transparent 40%)}
+.stat small{font-size:9px;color:#7d898f;letter-spacing:.1em}
+.stat strong{font-size:14px;margin-top:2px;text-shadow:0 0 8px #00000060;font-weight:600;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.actions{margin-left:auto;display:flex}
+.actions button{position:relative;width:52px;border:0;border-left:1px solid #263136;
+background:linear-gradient(180deg,#ffffff03,transparent);cursor:pointer;font-size:17px;
+color:#c7cdc9;transition:background .15s,color .15s}
+.actions button:hover{background:#d5ad5a1a;color:#e8c878}
+.actions button:active{background:#d5ad5a2e}
+
+/* ---------- Viewport & Canvas ---------- */
+#viewport{position:relative;min-height:0;width:100%;max-width:100vw;height:100%;overflow:hidden;background:#0c1113}
+#world{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none}
+#viewport::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:4;
+background:radial-gradient(120% 95% at 50% 42%,transparent 55%,#04070880 100%);
+box-shadow:inset 0 0 90px #000000a0}
+
+/* ---------- 5-Ressourcen Topbar (Exakt zentriert) ---------- */
+.resource-topbar{
+  position:absolute;z-index:18;top:10px;left:0;right:0;margin-left:auto;margin-right:auto;
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 12px;
+  background:linear-gradient(180deg,#131c21f2,#0a0f12f6);
+  border:1px solid #3d4c51;border-radius:24px;
+  box-shadow:0 6px 22px #0009,inset 0 1px 0 #ffffff14;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  user-select:none;
+  width:max-content;
+  max-width:calc(100vw - 16px);
+  box-sizing:border-box;
+  pointer-events:auto;
+}
+.res-item{
+  display:flex;align-items:center;gap:6px;padding:4px 9px;
+  background:#172228a0;border:1px solid #2b393f;border-radius:14px;
+  font-size:11px;color:#cdd7d8;transition:background .15s ease,border-color .15s ease,transform .15s ease;
+  white-space:nowrap;
+}
+.res-item:hover{
+  background:#202e36;border-color:var(--gold);color:#fff;transform:translateY(-1px);
+}
+.res-item .res-ico{font-size:14px;line-height:1}
+.res-item .res-name{font-size:10px;letter-spacing:.04em;color:#94a6ac;font-weight:600}
+.res-item strong{
+  font-size:13px;font-weight:700;color:#f0ebd8;min-width:20px;text-align:right;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum";display:inline-block;
+}
+.res-item.danger{
+  border-color:#b85e59;background:#2a1616c0;
+}
+.res-item.danger strong{
+  color:#f27474;animation:pulseDanger 1.2s infinite ease-in-out;
+}
+@keyframes pulseDanger{0%,100%{opacity:1;text-shadow:0 0 6px rgba(230,80,80,0.6)}50%{opacity:0.45;text-shadow:none}}
+
+/* ---------- Bottom Dock (Exakt zentriert ganz unten) ---------- */
+.bottom-dock{
+  position:absolute;z-index:28;bottom:12px;left:0;right:0;margin-left:auto;margin-right:auto;
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 10px;
+  background:linear-gradient(180deg,#12191ef0,#0a0e10f5);border:1px solid #34434a;
+  border-radius:14px;box-shadow:0 8px 30px #000c,inset 0 1px 0 #ffffff12;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  width:max-content;
+  max-width:calc(100vw - 16px);
+  box-sizing:border-box;
+  pointer-events:auto;
+}
+.dock-btn{min-width:76px;height:46px;border:1px solid #3a474e;border-radius:8px;
+background:linear-gradient(180deg,#1c262cf0,#101619f0);cursor:pointer;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+box-shadow:0 3px 10px #0006,inset 0 1px 0 #ffffff08;transition:all .18s ease;padding:0 6px}
+.dock-btn:hover{border-color:#637680;transform:translateY(-2px);background:linear-gradient(180deg,#243138f0,#151c20f0)}
+.dock-btn:active{transform:translateY(0)}
+.dock-btn .ico{font-size:17px;line-height:1;filter:drop-shadow(0 0 4px #0008)}
+.dock-btn small{font-size:9.5px;font-weight:600;letter-spacing:.04em;color:#9eb0b6;white-space:nowrap}
+.dock-btn.active{border-color:var(--gold);background:linear-gradient(180deg,#2c2417f5,#1c1710f8);
+box-shadow:0 0 0 1px #d5ad5a44,0 4px 16px #d5ad5a33,inset 0 1px 0 #ffffff18}
+.dock-btn.active small{color:var(--gold)}
+.dock-btn.danger-btn.active{border-color:#b85e59;background:linear-gradient(180deg,#2e1818f5,#190d0df8);
+box-shadow:0 0 0 1px #b85e5944,0 4px 16px #b85e5933}
+.dock-btn.danger-btn.active small{color:#e56a6a}
+
+/* ---------- Quest Banner (Direkt über den Buttons & unter der Sammelanzeige) ---------- */
+.quest-banner{
+  position:absolute;z-index:27;bottom:74px;left:0;right:0;margin-left:auto;margin-right:auto;
+  display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 16px;
+  background:linear-gradient(180deg,#141b1ff8,#0b1012fa);
+  border:1px solid #364850;border-left:3px solid var(--gold);border-radius:10px;
+  box-shadow:0 6px 20px #000c,inset 0 1px 0 #ffffff10;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  width:max-content;max-width:calc(100vw - 20px);
+  font-size:11.5px;color:#d8deda;letter-spacing:.03em;
+  pointer-events:auto;cursor:pointer;transition:all .18s ease;box-sizing:border-box;
+}
+.quest-banner:hover{border-color:var(--gold);transform:translateY(-1px);box-shadow:0 8px 24px rgba(213,173,90,0.2)}
+.quest-banner .badge{display:inline-flex;align-items:center;gap:6px;color:var(--gold);font-weight:700;font-size:11px;letter-spacing:.06em}
+.quest-banner .pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold);animation:questPulse 1.8s infinite ease-in-out}
+@keyframes questPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.35;transform:scale(0.75)}}
+
+/* ---------- Selected Tile Info, Object Info & Person Tracker (Über der Missionsanzeige) ---------- */
+#tileInfo, #objectInfo{
+  position:absolute;z-index:29;bottom:120px;left:0;right:0;margin-left:auto;margin-right:auto;
+  background:linear-gradient(180deg,#151f24f8,#0c1215fa);border:1px solid #42555e;
+  border-radius:12px;padding:6px 12px;font-size:12px;color:#d0d4ce;display:none;
+  pointer-events:auto;white-space:nowrap;align-items:center;justify-content:center;gap:12px;
+  box-shadow:0 8px 26px #000e,inset 0 1px 0 #ffffff14;backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);width:max-content;max-width:calc(100vw - 16px);
+  box-sizing:border-box;
+}
+#tileInfo .coords, #objectInfo .objName{
+  color:#d0d4ce;font-weight:600;letter-spacing:.02em;font-size:12px;padding:0 4px;
+}
+#tileInfo button, #objectInfo button{
+  background:linear-gradient(180deg,#e8c878,#caa04c);border:1px solid #f2d692;
+  border-radius:8px;min-width:115px;height:42px;padding:0 14px;font-size:12.5px;
+  color:#0f1618;cursor:pointer;font-weight:700;display:flex;align-items:center;
+  justify-content:center;gap:4px;box-shadow:0 3px 12px rgba(213,173,90,.32),inset 0 1px 0 #ffffff66;
+  transition:all .15s ease;
+}
+#tileInfo button:hover, #objectInfo button:hover{
+  background:linear-gradient(180deg,#fae298,#d5ad5a);transform:translateY(-1px);
+  box-shadow:0 5px 16px rgba(213,173,90,.48);
+}
+#tileInfo button:active, #objectInfo button:active{
+  transform:translateY(1px);
+}
+#tileInfo button.done{
+  background:#263238;border-color:#3b494f;color:#7e8e94;box-shadow:none;pointer-events:none;
+}
+
+#personTracker{
+  position:absolute;z-index:25;bottom:120px;left:0;right:0;margin-left:auto;margin-right:auto;
+  background:#0f1618f8;border:1px solid #4a5a60;border-radius:10px;padding:8px 16px;
+  display:flex;align-items:center;gap:16px;box-shadow:0 8px 24px #000c;pointer-events:none;
+  opacity:0;transition:opacity .2s;font-size:12px;width:max-content;max-width:calc(100vw - 16px)
+}
+#personTracker.show{opacity:1}
+#personTracker .name{color:var(--gold);font-weight:600}
+#personTracker .state{color:#b0b8b3}
+#personTracker .progress{width:60px;height:4px;background:#1f2a2e;border-radius:2px;overflow:hidden}
+#personTracker .progress .fill{height:100%;background:var(--gold);width:0%}
+
+/* ---------- Game Menu Modal ---------- */
+#gameMenuModal{position:absolute;z-index:45;top:50%;left:50%;transform:translate(-50%,-50%);
+background:#0f1618f8;border:1px solid #4a5a60;border-radius:10px;padding:22px 26px;
+min-width:320px;box-shadow:0 14px 44px #000e;display:none;flex-direction:column;gap:14px;
+backdrop-filter:blur(8px)}
+#gameMenuModal h3{margin:0;font-size:16px;text-align:center;color:var(--gold);letter-spacing:.08em}
+#gameMenuModal .menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#gameMenuModal .menu-grid button{background:#1a2327;border:1px solid #384249;border-radius:6px;
+padding:12px 10px;color:#d0d4ce;cursor:pointer;font-size:12px;font-weight:600;
+display:flex;flex-direction:column;align-items:center;gap:4px;transition:all .15s}
+#gameMenuModal .menu-grid button:hover{background:#233036;border-color:var(--gold);color:#e8c878;transform:translateY(-1px)}
+#gameMenuModal .close{position:absolute;top:8px;right:12px;background:transparent;border:0;color:#7d898f;font-size:18px;cursor:pointer}
+#gameMenuModal .close:hover{color:#d0d4ce}
+
+/* ---------- Notifications ---------- */
+.notification-container{
+  display:flex;align-items:center;gap:8px;overflow:hidden;flex:1;min-width:0;height:100%;
+}
+.notification{
+  display:inline-flex;align-items:center;gap:6px;background:#141c1ef0;border-left:3px solid var(--gold);
+  padding:3px 8px;border-radius:3px;font-size:10.5px;color:#d6d9d2;box-shadow:0 2px 8px #0008;
+  opacity:0;transform:translateY(6px);transition:all .22s ease;pointer-events:auto;cursor:default;
+  white-space:nowrap;flex-shrink:0;
+}
+.notification.show{opacity:1;transform:translateY(0)}
+.notification .time{color:#7d898f;font-size:8.5px;margin-left:4px}
+
+/* Context Menu */
+#contextMenu{position:absolute;z-index:50;background:#12191df5;border:1px solid #3e4d53;
+border-radius:4px;padding:4px 0;min-width:140px;box-shadow:0 8px 24px #000c;display:none}
+#contextMenu button{display:block;background:transparent;border:0;padding:7px 14px;width:100%;text-align:left;
+font-size:11px;color:#d0d4ce;cursor:pointer;transition:background .1s}
+#contextMenu button:hover{background:#d5ad5a22}
+
+/* Build Preview */
+.build-preview{position:absolute;z-index:6;pointer-events:none;border:2px dashed var(--gold);
+background:rgba(213,173,90,.12);display:none;transition:none}
+
+/* Build Menu */
+#buildMenu{position:absolute;z-index:35;top:50%;left:50%;transform:translate(-50%,-50%);
+background:#0f1618f8;border:1px solid #4a5a60;border-radius:10px;padding:20px 24px;
+min-width:320px;box-shadow:0 12px 40px #000a;display:none;flex-direction:column;gap:12px;
+backdrop-filter:blur(8px)}
+#buildMenu h3{margin:0 0 8px 0;font-weight:400;text-align:center;color:#d5ad5a;letter-spacing:.06em}
+#buildMenu .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#buildMenu button{background:#1f2a2e;border:1px solid #384249;border-radius:6px;padding:10px 14px;
+color:#d0d4ce;cursor:pointer;font-size:12px;transition:all .15s;flex:1;min-width:95px}
+#buildMenu button:hover{background:#2c3820;border-color:var(--gold);color:#e8c878}
+#buildMenu button .sub{display:block;font-size:9px;color:#7d898f;margin-top:3px}
+#buildMenu .cost{display:block;font-size:9px;color:#b8b8a8;margin-top:2px}
+#buildMenu .close{position:absolute;top:6px;right:10px;background:transparent;border:0;color:#7d898f;font-size:16px;cursor:pointer}
+#buildMenu .close:hover{color:#d0d4ce}
+#buildMenu .note{font-size:10px;color:#89949a;text-align:center;margin-top:-4px}
+
+/* Room Tooltip */
+.room-tooltip{position:absolute;z-index:7;background:#0f1618f0;border:1px solid #4a5a60;
+padding:6px 10px;border-radius:3px;font-size:10px;color:#d0d4ce;pointer-events:none;display:none;
+box-shadow:0 4px 12px #000a}
+
+/* ---------- Footer ---------- */
+footer{display:flex;align-items:center;justify-content:space-between;padding:0 12px;
+width:100%;max-width:100vw;overflow:hidden;
+background:linear-gradient(180deg,#0a0f12,#06090a);border-top:1px solid #232e33;
+font-size:11px;color:#89979d;position:relative;z-index:20}
+footer .colony-status{color:var(--green);font-weight:600;white-space:nowrap;margin-left:8px;font-size:10px}
+
+@media(max-width:760px){
+#app{grid-template-rows:50px minmax(0,1fr) 34px}
+header{overflow:hidden}
+.brand{width:auto;min-width:0;flex:1.2;padding:0 8px;gap:6px}
+.brand b{font-size:12px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand .sub{display:none}
+.brand .rad{font-size:18px}
+.stat{min-width:0;flex:1;padding:3px 6px;border-right:1px solid #263136}
+.stat small{font-size:8px;letter-spacing:.03em}
+.stat strong{font-size:11px}
+.actions{margin-left:0;display:flex}
+.actions button{width:32px;font-size:14px}
+.resource-topbar{padding:4px 6px;gap:4px;top:6px;max-width:calc(100vw - 12px)}
+.res-item{padding:3px 5px;font-size:10px;gap:3px}
+.res-item .res-name{display:none}
+.res-item strong{font-size:11px;min-width:16px}
+.bottom-dock{gap:6px;padding:4px 6px;bottom:8px;max-width:calc(100vw - 12px)}
+.dock-btn{min-width:54px;height:40px;padding:0 4px;flex:1}
+.dock-btn .ico{font-size:15px}
+.dock-btn small{font-size:8px}
+.quest-banner{bottom:58px;font-size:10px;padding:4px 10px;gap:6px}
+.notification{font-size:9.5px;padding:2px 6px;gap:4px}
+.notification .time{font-size:7.5px}
+footer .colony-status{display:none}
+#tileInfo,#objectInfo,#personTracker{bottom:96px;font-size:11px;padding:5px 10px;gap:8px;max-width:calc(100vw - 16px)}
+#tileInfo button, #objectInfo button{height:36px;min-width:96px;font-size:11px;padding:0 10px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="brand"><span class="rad">☢</span><b>UNDERGROUND</b><span class="sub">SEKTOR 7 · BUNKER‑KOLONIE</span></div>
+  <div class="stat"><small>TAG / ZEIT</small><strong><span id="day">1</span> / <span id="clock">06:00</span></strong></div>
+  <div class="stat"><small>BEWOHNER</small><strong>👤 <span id="population">4</span>/12</strong></div>
+  <div class="actions"><button id="pause" title="Pause / Weiter">Ⅱ</button><button id="reset" title="Neu starten">□</button></div>
+</header>
+
+<main id="viewport">
+  <canvas id="world"></canvas>
+
+  <div class="resource-topbar" id="resourceTopbar">
+    <div class="res-item" id="resItemWater" title="Wasser: Notwendig für Bewohner und Grabarbeiten">
+      <span class="res-ico">💧</span><span class="res-name">Wasser</span><strong id="resWater">0</strong>
+    </div>
+    <div class="res-item" id="resItemWood" title="Holz: Wird für den Bau von Räumen benötigt">
+      <span class="res-ico">🪵</span><span class="res-name">Holz</span><strong id="resWood">0</strong>
+    </div>
+    <div class="res-item" id="resItemStone" title="Stein: Grundbaustoff aus Felsen und Erdschichten">
+      <span class="res-ico">🪨</span><span class="res-name">Stein</span><strong id="resStone">0</strong>
+    </div>
+    <div class="res-item" id="resItemMetal" title="Metall: Wertvolles Material aus tiefen Erdschichten">
+      <span class="res-ico">🔩</span><span class="res-name">Metall</span><strong id="resMetal">0</strong>
+    </div>
+    <div class="res-item" id="resItemFood" title="Nahrung: Ernährt deine Bunker-Bewohner">
+      <span class="res-ico">🥣</span><span class="res-name">Nahrung</span><strong id="resFood">4</strong>
+    </div>
+  </div>
+
+  <div class="quest-banner" id="questBanner" title="Klicke, um Kamera zum aktuellen Ziel auszurichten">
+    <span class="badge"><span class="pulse-dot"></span>MISSION:</span> <span id="questText">Grabe das grüne Feld (14, 1) frei</span>
+  </div>
+
+  <div class="bottom-dock">
+    <button class="dock-btn active" id="btnSelect" data-tool="select" title="Objekte, Personen oder Felder anwählen">
+      <span class="ico">👆</span><small>Auswahl</small>
+    </button>
+    <button class="dock-btn" id="btnBuild" data-tool="build" title="Neuen Raum bauen">
+      <span class="ico">🛠️</span><small>Bauen</small>
+    </button>
+    <button class="dock-btn danger-btn" id="btnDemolish" data-tool="demolish" title="Raum abreißen">
+      <span class="ico">🗑️</span><small>Entfernen</small>
+    </button>
+    <button class="dock-btn" id="btnMenu" data-tool="menu" title="Spielmenü & Optionen">
+      <span class="ico">📋</span><small>Menü</small>
+    </button>
+  </div>
+
+  <div class="build-preview" id="buildPreview"></div>
+  <div class="room-tooltip" id="roomTooltip"></div>
+  <div id="contextMenu"><button data-action="follow">👤 Folgen</button><button data-action="info">📋 Info</button></div>
+  <div id="personTracker"><span class="name">Olaf</span><span class="state">wartet</span><div class="progress"><div class="fill" style="width:0%"></div></div></div>
+  
+  <div id="tileInfo">
+    <span class="coords">Feld (0,0)</span>
+    <button id="digBtn">⛏ Graben (1💧)</button>
+  </div>
+
+  <div id="objectInfo">
+    <span class="objName">Brunnen</span>
+    <button id="objActionBtn">💧 Wasser sammeln</button>
+  </div>
+
+  <div id="buildMenu">
+    <button class="close" id="buildMenuClose">✕</button>
+    <h3>🏗 Raum bauen</h3>
+    <div class="row">
+      <button data-type="entrance" data-w="1" data-h="1" data-wood="10" data-stone="5">
+        🚪 Eingang <span class="sub">1×1</span>
+        <span class="cost">🪵 10 · 🪨 5</span>
+      </button>
+      <button data-type="bedroom" data-w="3" data-h="3" data-wood="15" data-stone="10">
+        🛏 Schlafplatz <span class="sub">3×3</span>
+        <span class="cost">🪵 15 · 🪨 10</span>
+      </button>
+      <button data-type="farm" data-w="3" data-h="3" data-wood="12" data-stone="6">
+        🌱 Farm <span class="sub">3×3</span>
+        <span class="cost">🪵 12 · 🪨 6</span>
+      </button>
+    </div>
+    <div class="note">Nur auf gegrabenen Feldern baubar</div>
+  </div>
+
+  <div id="gameMenuModal">
+    <button class="close" id="gameMenuClose">✕</button>
+    <h3>📋 SPIEL-MENÜ</h3>
+    <div class="menu-grid">
+      <button id="menuHome"><span>⌂</span> Zur Hütte</button>
+      <button id="menuFollow"><span>👤</span> Bewohner verfolgen</button>
+      <button id="menuZoomIn"><span>🔍+</span> Zoom heran</button>
+      <button id="menuZoomOut"><span>🔍-</span> Zoom heraus</button>
+      <button id="menuPause"><span>⏸</span> Pause / Weiter</button>
+      <button id="menuReset"><span>🔄</span> Neu starten</button>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="notification-container" id="notifications"></div>
+  <div class="colony-status" id="colonyStatus">🌱 Kolonie aktiv</div>
+</footer>
+</div>
+
+<script>
+(()=>{
+'use strict';
+
+const canvas=document.getElementById('world');
+const ctx=canvas.getContext('2d');
+const viewport=document.getElementById('viewport');
+
+let W=0,H=0,DPR=1;
+let paused=false, selectedPerson=null;
+let selectedTile=null;
+let selectedObject=null;
+let dugTiles=new Set();
+let clockMinutes=360, day=1;
+
+let water=0, wood=0, stone=0, metal=0, food=4;
+let lastFarmHour = -1;
+
+let buildMode=false;
+let demolishMode=false;
+let selectedBuildType=null;
+let buildW=0, buildH=0;
+let buildCostWood=0, buildCostStone=0;
+
+const TILE=32;
+const MIN_Y=-9;
+const MAX_Y=24;
+const WORLD_MIN_X=-100;
+const WORLD_MAX_X=120;
+
+const camera={x:14.5, y:2.5, zoom:0.75, targetX:14.5, targetY:2.5};
+let drag=null;
+
+let rooms=[
+  {id:'hut_start', name:'Hütte', icon:'⌂', x:13, y:-1.8, w:3, h:2, type:'hut',
+   desc:'Startpunkt an der Oberfläche', occupancy:0, maxOcc:6}
+];
+
+const well={x:9, y:0};
+
+function hash(x,y){let n=Math.sin(x*127.1+y*311.7)*43758.5453; return n-Math.floor(n)}
+
+function terrain(x){
+  return 0
+   + Math.sin(x*.13)*.18
+   + Math.sin(x*.045)*.22
+   + Math.sin(x*.31)*.07;
+}
+
+function getOreVein(x, y){
+  if(y <= 0.5) return 0;
+  const n = Math.sin(x * 0.45 + y * 0.3) * Math.cos(x * 0.25 - y * 0.5);
+  if(y >= 6 && n > 0.38) return 2; // Metall-Ader
+  if(n > 0.42) return 1; // Stein-Ader
+  return 0;
+}
+
+const trees = [];
+for(let tx = WORLD_MIN_X + 2; tx <= WORLD_MAX_X - 2; tx += 2.8 + (hash(tx, 13) * 3.2)){
+  if(Math.abs(tx - 9) < 1.4 || (tx >= 12.0 && tx <= 17.0)) continue;
+  const terrainOffset = terrain(tx);
+  trees.push({
+    x: parseFloat(tx.toFixed(1)),
+    y: parseFloat((terrainOffset - 0.1).toFixed(2)),
+    scale: parseFloat((2.1 + hash(tx, 73) * 1.5).toFixed(2))
+  });
+}
+
+const rocks = [];
+for(let rx = WORLD_MIN_X + 3.5; rx <= WORLD_MAX_X - 3.5; rx += 4.2 + (hash(rx, 53) * 4.6)){
+  if(Math.abs(rx - 9) < 1.8 || (rx >= 11.5 && rx <= 17.5)) continue;
+  const terrainOffset = terrain(rx);
+  rocks.push({
+    x: parseFloat(rx.toFixed(1)),
+    y: parseFloat((terrainOffset - 0.05).toFixed(2)),
+    scale: parseFloat((1.0 + hash(rx, 89) * 0.6).toFixed(2))
+  });
+}
+
+const people=[
+ {id:1,name:'Olaf',x:14.2,y:-0.8,state:'idle',task:null,progress:0,idleTimer:0,color:'#d9c89e',dir:1,frame:0,rested:30000,barkText:null,barkTimer:0},
+ {id:2,name:'Marvin',x:14.8,y:-0.6,state:'idle',task:null,progress:0,idleTimer:0,color:'#aebfc0',dir:-1,frame:0,rested:30000,barkText:null,barkTimer:0},
+ {id:3,name:'Erik',x:15.2,y:-0.9,state:'idle',task:null,progress:0,idleTimer:0,color:'#9dc38f',dir:1,frame:0,rested:30000,barkText:null,barkTimer:0},
+ {id:4,name:'Andrew',x:13.6,y:-0.7,state:'idle',task:null,progress:0,idleTimer:0,color:'#c6ad7e',dir:-1,frame:0,rested:30000,barkText:null,barkTimer:0}
+];
+
+const introDialogues = [
+  { personName: 'Andrew', text: 'Hallo Meister, wir müssen uns einen Weg unter die Erde graben', duration: 10000 },
+  { personName: 'Andrew', text: 'Lasse einen Bewohner das grüne Feld frei graben und baue dort einen Eingang, damit wir tief in den Untergrund kommen', duration: 10000 },
+  { personName: 'Marvin', text: 'Und vergiss nicht, dass wir auch Ressourcen dafür brauchen', duration: 10000 },
+  { personName: 'Erik', text: 'Das stimmt, wir brauchen Wasser 💧 zum graben, weil wir dadurch immer so durstig werden', duration: 10000 },
+  { personName: 'Olaf', text: 'Und wir brauchen Holz🪵, Stein 🪨 und Metall🔩 zum bauen.', duration: 10000 },
+  { personName: 'Andrew', text: 'Meister, bitte hilf uns zu überleben, wir tun alles was du möchtest', duration: 10000 }
+];
+
+let activeDialogues = [...introDialogues];
+let dialogueInitialDelay = 5000;
+let currentDialogueIndex = 0;
+let dialogueTimer = 0;
+
+const atmosphericBarks = [
+  'Die Luft hier unten schmeckt nach feuchter Erde...',
+  'Ein kühler Schluck Wasser wäre jetzt ein Traum.',
+  'Hoffentlich halten die Deckenbalken den Druck aus...',
+  'Unter der Erde sind wir wenigstens sicher vor der Strahlung.',
+  'Ein weiches Bett im Bunker... bald haben wir es geschafft.',
+  'Immer weiter graben, Stein für Stein.',
+  'Die Oberfläche ist rau, aber wir schaffen das.'
+];
+let barkIntervalTimer = 20000;
+
+const clouds = [
+  {x: -45, y: -7.0, w: 6.0, speed: 0.016},
+  {x: -20, y: -6.0, w: 5.2, speed: 0.022},
+  {x: 6, y: -6.5, w: 5.5, speed: 0.02},
+  {x: 18, y: -8.0, w: 7.0, speed: 0.015},
+  {x: 32, y: -5.8, w: 4.8, speed: 0.025},
+  {x: 50, y: -7.2, w: 6.2, speed: 0.018},
+  {x: 75, y: -6.3, w: 5.6, speed: 0.021}
+];
+
+const floatingTexts = [];
+function addFloatingText(text, wxPos, wyPos, color='#d5ad5a'){
+  floatingTexts.push({
+    text, x: wxPos, y: wyPos, color,
+    vy: -0.015, alpha: 1.0, life: 0, maxLife: 55
+  });
+}
+function updateFloatingTexts(dt){
+  for(let i=floatingTexts.length-1; i>=0; i--){
+    const ft = floatingTexts[i];
+    ft.life += dt * 0.05;
+    ft.y += ft.vy * (dt / 16);
+    ft.alpha = Math.max(0, 1.0 - (ft.life / ft.maxLife));
+    if(ft.life >= ft.maxLife) floatingTexts.splice(i, 1);
+  }
+}
+function drawFloatingTexts(){
+  if(floatingTexts.length === 0) return;
+  ctx.save();
+  for(const ft of floatingTexts){
+    ctx.globalAlpha = ft.alpha;
+    ctx.fillStyle = ft.color;
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 4;
+    ctx.font = `bold ${Math.max(10, Math.floor(11 * camera.zoom))}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, sx(ft.x), sy(ft.y));
+  }
+  ctx.restore();
+}
+
+const particles = [];
+function addParticle(wxPos, wyPos, color='#c2a67e', count=3){
+  for(let i=0; i<count; i++){
+    particles.push({
+      x: wxPos + (Math.random()-0.5)*0.3,
+      y: wyPos + (Math.random()-0.5)*0.2,
+      vx: (Math.random()-0.5)*0.02,
+      vy: -0.012 - Math.random()*0.015,
+      color,
+      size: 1.4 + Math.random()*1.8,
+      alpha: 1.0,
+      life: 0,
+      maxLife: 25 + Math.random()*15
+    });
+  }
+}
+function updateParticles(dt){
+  for(let i=particles.length-1; i>=0; i--){
+    const p = particles[i];
+    p.life += dt * 0.05;
+    p.x += p.vx * (dt / 16);
+    p.y += p.vy * (dt / 16);
+    p.vy += 0.0008 * (dt / 16);
+    p.alpha = Math.max(0, 1.0 - (p.life / p.maxLife));
+    if(p.life >= p.maxLife) particles.splice(i, 1);
+  }
+}
+function drawParticles(){
+  if(particles.length === 0) return;
+  ctx.save();
+  for(const p of particles){
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(sx(p.x), sy(p.y), p.size * camera.zoom, p.size * camera.zoom);
+  }
+  ctx.restore();
+}
+
+let weatherType='clear';
+let weatherTimer=0;
+function updateWeather(){
+  weatherTimer+=0.001;
+  if(Math.random()<0.0004){
+    const r=Math.random();
+    if(r<0.3)weatherType='rain';
+    else if(r<0.6)weatherType='fog';
+    else weatherType='clear';
+    addNotification(`Wetter: ${weatherType==='rain'?'🌧 Regen':weatherType==='fog'?'🌫 Nebel':'☀️ Klar'}`);
+  }
+}
+
+function addNotification(text){
+  const container=document.getElementById('notifications');
+  if(!container) return;
+  const el=document.createElement('div');
+  el.className='notification';
+  el.innerHTML=`<span>${text}</span><span class="time">${new Date().toLocaleTimeString()}</span>`;
+  container.prepend(el);
+  while(container.children.length > 2){
+    container.lastElementChild.remove();
+  }
+  setTimeout(()=>el.classList.add('show'),10);
+  setTimeout(()=>{
+    el.classList.remove('show');
+    setTimeout(()=>el.remove(),300);
+  },4000);
+}
+
+const buildPreview=document.getElementById('buildPreview');
+const roomTooltip=document.getElementById('roomTooltip');
+const contextMenu=document.getElementById('contextMenu');
+const personTracker=document.getElementById('personTracker');
+const tileInfo=document.getElementById('tileInfo');
+const digBtn=document.getElementById('digBtn');
+const buildMenu=document.getElementById('buildMenu');
+const buildMenuClose=document.getElementById('buildMenuClose');
+const objectInfo=document.getElementById('objectInfo');
+const objActionBtn=document.getElementById('objActionBtn');
+const gameMenuModal=document.getElementById('gameMenuModal');
+const gameMenuClose=document.getElementById('gameMenuClose');
+const btnSelect=document.getElementById('btnSelect');
+const btnBuild=document.getElementById('btnBuild');
+const btnDemolish=document.getElementById('btnDemolish');
+const btnMenu=document.getElementById('btnMenu');
+const questBanner=document.getElementById('questBanner');
+const questText=document.getElementById('questText');
+
+let currentQuestState = 1;
+function updateQuests(){
+  const hasDugGreen = dugTiles.has('14,1');
+  const hasEntrance = rooms.some(r => r.type === 'entrance' && r.x === 14 && r.y === 1);
+  const hasBedroom = rooms.some(r => r.type === 'bedroom');
+  const hasFarm = rooms.some(r => r.type === 'farm');
+
+  let newQuest = 1;
+  let text = '';
+  let targetCam = null;
+
+  if(!hasDugGreen){
+    newQuest = 1;
+    text = 'Grabe das grüne Feld (14, 1) frei (1💧 Wasser)';
+    targetCam = {x: 14.5, y: 1.5};
+  } else if(!hasEntrance){
+    newQuest = 2;
+    text = 'Baue einen Eingang auf (14, 1) [🪵 10 · 🪨 5]';
+    targetCam = {x: 14.5, y: 1.5};
+  } else if(!hasBedroom){
+    newQuest = 3;
+    text = 'Grabe 3×3 frei & baue einen Schlafplatz [🪵 15 · 🪨 10]';
+    targetCam = {x: 14.5, y: 3.5};
+  } else if(!hasFarm){
+    newQuest = 4;
+    text = 'Baue eine Farm (3×3) zur Nahrungsproduktion [🪵 12 · 🪨 6]';
+    targetCam = {x: 14.5, y: 4.0};
+  } else {
+    newQuest = 5;
+    text = 'Überlebe, sammle Vorräte & erweitere die Kolonie';
+    targetCam = {x: 14.5, y: 2.5};
+  }
+
+  if(newQuest !== currentQuestState){
+    currentQuestState = newQuest;
+    if(targetCam){
+      camera.targetX = targetCam.x;
+      camera.targetY = targetCam.y;
+    }
+  }
+  questText.textContent = text;
+}
+
+questBanner.addEventListener('click', ()=>{
+  if(currentQuestState <= 2) { camera.targetX = 14.5; camera.targetY = 1.5; }
+  else if(currentQuestState === 3) { camera.targetX = 14.5; camera.targetY = 3.5; }
+  else { camera.targetX = 14.5; camera.targetY = 2.5; }
+  addNotification('🎯 Kamera auf Ziel gerichtet');
+});
+
+function findPath(startX, startY, targetX, targetY, isDigTask=false){
+  const startGx = Math.round(startX);
+  const startGy = Math.round(startY);
+  const endGx = Math.round(targetX);
+  const endGy = Math.round(targetY);
+
+  if(startGx === endGx && startGy === endGy){
+    return [{x: targetX, y: targetY}];
+  }
+
+  if(startY <= 0.5 && targetY <= 0.5){
+    return [{x: targetX, y: targetY}];
+  }
+
+  const queue = [{x: startGx, y: startGy, path: []}];
+  const visited = new Set();
+  visited.add(`${startGx},${startGy}`);
+
+  const digTargetObj = isDigTask ? {x: endGx, y: endGy} : null;
+  let foundPath = null;
+
+  while(queue.length > 0){
+    const curr = queue.shift();
+
+    if(curr.x === endGx && curr.y === endGy){
+      foundPath = curr.path.concat([{x: targetX, y: targetY}]);
+      break;
+    }
+
+    const neighbors = [
+      {x: curr.x + 1, y: curr.y},
+      {x: curr.x - 1, y: curr.y},
+      {x: curr.x, y: curr.y + 1},
+      {x: curr.x, y: curr.y - 1}
+    ];
+
+    for(const n of neighbors){
+      if(n.x < WORLD_MIN_X || n.x >= WORLD_MAX_X || n.y < MIN_Y || n.y > MAX_Y) continue;
+      const key = `${n.x},${n.y}`;
+      if(visited.has(key)) continue;
+
+      let walkable = false;
+      if(n.y <= 0.5){
+        walkable = true;
+      } else if(n.y === 1){
+        walkable = (n.x === 14);
+      } else {
+        if(digTargetObj && n.x === digTargetObj.x && n.y === digTargetObj.y){
+          walkable = true;
+        } else if(dugTiles.has(key)){
+          walkable = true;
+        } else {
+          for(const r of rooms){
+            if(n.x >= r.x && n.x < r.x + r.w && n.y >= r.y && n.y < r.y + r.h){
+              walkable = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if(walkable){
+        visited.add(key);
+        queue.push({
+          x: n.x,
+          y: n.y,
+          path: curr.path.concat([{x: n.x, y: n.y <= 0.5 ? Math.min(startY, 0) : n.y}])
+        });
+      }
+    }
+  }
+
+  if(foundPath && foundPath.length > 0){
+    return foundPath;
+  }
+  return [{x: targetX, y: targetY}];
+}
+
+function assignTask(type, targetX, targetY, extraData, forcedPerson=null){
+  let npc = forcedPerson || people.find(p => p.state === 'idle');
+  if (!npc) {
+    addNotification('⚠️ Kein NPC verfügbar für diese Aufgabe');
+    return false;
+  }
+  npc.task = { type, targetX, targetY, progress: 0, phase: 'go', path: null, extra: extraData || null, timeInPhase: 0 };
+  npc.state = type;
+  npc.idleTimer = 0;
+  const typeNames = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben' };
+  addNotification(`👤 ${npc.name} wurde beauftragt: ${typeNames[type] || type}`);
+  return true;
+}
+
+function getNearestTree(p){
+  if(trees.length === 0) return null;
+  let best = trees[0], minDist = Infinity;
+  for(const t of trees){
+    const d = Math.hypot(p.x - t.x, p.y - (t.y + 0.1));
+    if(d < minDist){ minDist = d; best = t; }
+  }
+  return best;
+}
+
+function getNearestRock(p){
+  if(rocks.length === 0) return null;
+  let best = rocks[0], minDist = Infinity;
+  for(const rk of rocks){
+    const d = Math.hypot(p.x - rk.x, p.y - (rk.y + 0.1));
+    if(d < minDist){ minDist = d; best = rk; }
+  }
+  return best;
+}
+
+function getShelterTarget(){
+  const bedroom = rooms.find(r => r.type === 'bedroom');
+  if(bedroom) return { x: bedroom.x + bedroom.w/2, y: bedroom.y + bedroom.h - 0.5 };
+  const entrance = rooms.find(r => r.type === 'entrance');
+  if(entrance) return { x: entrance.x + 0.5, y: entrance.y + 0.5 };
+  return { x: 14.5, y: -0.8 };
+}
+
+function getRandomAutonomousTask(p){
+  const hour = (clockMinutes/60)%24;
+  const isNight = hour >= 22 || hour < 5;
+  const isBadWeather = weatherType === 'rain';
+
+  if((isNight || isBadWeather) && p.y <= 0.5){
+    const shelter = getShelterTarget();
+    return { type: 'idle', x: shelter.x, y: shelter.y };
+  }
+
+  const availableTypes = ['water'];
+  if(trees.length > 0) availableTypes.push('wood');
+  if(rocks.length > 0) availableTypes.push('stone');
+
+  const chosenType = availableTypes[Math.floor(Math.random() * availableTypes.length)];
+
+  if(chosenType === 'water'){
+    return { type: 'water', x: well.x, y: well.y + 0.1 };
+  } else if(chosenType === 'wood'){
+    const nearestTree = getNearestTree(p);
+    if(nearestTree) return { type: 'wood', x: nearestTree.x, y: nearestTree.y + 0.1 };
+  } else if(chosenType === 'stone'){
+    const nearestRock = getNearestRock(p);
+    if(nearestRock) return { type: 'stone', x: nearestRock.x, y: nearestRock.y + 0.1 };
+  }
+  return null;
+}
+
+function resize(){
+  W = viewport.clientWidth || window.innerWidth || 360;
+  H = viewport.clientHeight || (window.innerHeight - 90) || 500;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  
+  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  draw();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('load', resize);
+document.addEventListener('DOMContentLoaded', resize);
+
+function sx(x){return W/2+(x-camera.x)*TILE*camera.zoom}
+function sy(y){return H*.48+(y-camera.y)*TILE*camera.zoom}
+
+function wx(px){return (px-W/2)/(TILE*camera.zoom)+camera.x}
+function wy(py){return (py-H*.48)/(TILE*camera.zoom)+camera.y}
+
+function getLocalPos(e){
+  const rect = canvas.getBoundingClientRect();
+  return {
+    px: e.clientX - rect.left,
+    py: e.clientY - rect.top
+  };
+}
+
+function lerp(a,b,t){return a+(b-a)*t}
+function lerpC(c1,c2,t){return [lerp(c1[0],c2[0],t)|0,lerp(c1[1],c2[1],t)|0,lerp(c1[2],c2[2],t)|0]}
+function rgba(c,a){return `rgba(${c[0]},${c[1]},${c[2]},${a})`}
+
+function isWalkable(x,y, forDigTarget=false){
+  if(y <= 0.5) return true;
+  const gx=Math.floor(x), gy=Math.floor(y);
+  if(gy === 1 && gx !== 14) return false;
+  if(forDigTarget){
+    if(typeof forDigTarget === 'object' && forDigTarget !== null){
+      if(gx === forDigTarget.x && gy === forDigTarget.y) return true;
+    } else {
+      return true;
+    }
+  }
+  for(const r of rooms){
+    if(r.type === 'entrance' && gx === r.x && gy === r.y + 1) return true;
+  }
+  if(dugTiles.has(gx+','+gy)) return true;
+  for(const r of rooms){
+    if(gx >= r.x && gx < r.x + r.w && gy >= r.y && gy < r.y + r.h) return true;
+  }
+  return false;
+}
+
+const SKY_STOPS=[
+ {h:0 ,top:[9,12,22], mid:[17,24,40], bot:[28,39,52]},
+ {h:5 ,top:[9,12,22], mid:[17,24,40], bot:[28,39,52]},
+ {h:6.3,top:[35,32,46],mid:[104,78,66],bot:[184,132,92]},
+ {h:8 ,top:[23,42,52],mid:[41,67,75],bot:[85,112,122]},
+ {h:17,top:[23,42,52],mid:[41,67,75],bot:[85,112,122]},
+ {h:19,top:[52,33,48],mid:[132,76,68],bot:[196,116,78]},
+ {h:20.5,top:[13,15,27],mid:[23,29,45],bot:[35,47,58]},
+ {h:24,top:[9,12,22], mid:[17,24,40], bot:[28,39,52]}
+];
+function skyAt(hour){
+  let a=SKY_STOPS[0],b=SKY_STOPS[SKY_STOPS.length-1];
+  for(let i=0;i<SKY_STOPS.length-1;i++){
+    if(hour>=SKY_STOPS[i].h && hour<=SKY_STOPS[i+1].h){a=SKY_STOPS[i];b=SKY_STOPS[i+1];break}
+  }
+  const span=(b.h-a.h)||1, t=Math.max(0,Math.min(1,(hour-a.h)/span));
+  return {top:lerpC(a.top,b.top,t),mid:lerpC(a.mid,b.mid,t),bot:lerpC(a.bot,b.bot,t)};
+}
+function dayAmount(hour){return Math.max(0,Math.cos((hour-12)/12*Math.PI))}
+function nightAmount(hour){return Math.max(0,-Math.cos((hour-12)/12*Math.PI))}
+
+function drawSky(){
+  const hour=(clockMinutes/60)%24;
+  const sky=skyAt(hour), dAmt=dayAmount(hour), nAmt=nightAmount(hour);
+  const now=performance.now();
+
+  const surfaceScreenY = sy(0);
+  const skyBottom = Math.max(0, surfaceScreenY + 2);
+  
+  if (skyBottom > 0) {
+    const g=ctx.createLinearGradient(0,0,0,Math.max(1, skyBottom));
+    g.addColorStop(0,rgba(sky.top,1));g.addColorStop(.65,rgba(sky.mid,1));g.addColorStop(1,rgba(sky.bot,1));
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,skyBottom);
+
+    const hg=ctx.createLinearGradient(0,skyBottom*.6,0,Math.max(1, skyBottom));
+    hg.addColorStop(0,'rgba(255,255,255,0)');hg.addColorStop(1,rgba(sky.bot,.45));
+    ctx.fillStyle=hg;ctx.fillRect(0,skyBottom*.6,W,skyBottom*.4);
+
+    if(nAmt>.03){
+      const mx = sx(10);
+      const my = sy(-6.2);
+      if (my < skyBottom + 40) {
+        ctx.save();ctx.globalAlpha=nAmt;
+        ctx.fillStyle='rgba(210,214,206,.85)';
+        ctx.beginPath();ctx.arc(mx,my,Math.max(10, 14*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=rgba(sky.top,1);
+        ctx.beginPath();ctx.arc(mx+5*camera.zoom,my-3*camera.zoom,Math.max(8, 12*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='rgba(210,214,206,.15)';
+        ctx.beginPath();ctx.arc(mx,my,Math.max(18, 24*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    if(dAmt>.02){
+      const sx0 = sx(20);
+      const sy0 = sy(-6.5);
+      if (sy0 < skyBottom + 50) {
+        ctx.save();ctx.globalAlpha=dAmt;
+        ctx.fillStyle='rgba(240,214,150,.9)';ctx.beginPath();ctx.arc(sx0,sy0,Math.max(12, 16*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='rgba(226,201,134,.22)';ctx.beginPath();ctx.arc(sx0,sy0,Math.max(22, 32*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='rgba(226,201,134,.08)';ctx.beginPath();ctx.arc(sx0,sy0,Math.max(40, 56*camera.zoom),0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    for(const c of clouds){
+      c.x += c.speed * 0.05;
+      if(c.x > WORLD_MAX_X + 10) c.x = WORLD_MIN_X - 10;
+      const cx = sx(c.x), cy = sy(c.y);
+      const cw = c.w * TILE * camera.zoom;
+      if (cy < skyBottom + 20 && cx + cw > 0 && cx - cw < W && cw > 2) {
+        ctx.save();
+        ctx.fillStyle = `rgba(220,230,240,${0.35 * (0.4 + dAmt*0.6)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, Math.max(1, cw*0.5), Math.max(1, cw*0.18), 0, 0, Math.PI*2);
+        ctx.ellipse(cx - cw*0.2, cy - cw*0.04, Math.max(1, cw*0.3), Math.max(1, cw*0.15), 0, 0, Math.PI*2);
+        ctx.ellipse(cx + cw*0.2, cy - cw*0.03, Math.max(1, cw*0.35), Math.max(1, cw*0.16), 0, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const mBaseY = sy(0);
+    const mZoom = camera.zoom * TILE;
+    
+    ctx.fillStyle=rgba(lerpC([20,26,29],sky.mid,.25),1);
+    ctx.beginPath();
+    ctx.moveTo(0, mBaseY);
+    for(let i=-22; i<=25; i++){
+      const bx = sx(i * 6);
+      const mh = (2.5 + hash(i, 9) * 4.0) * mZoom;
+      ctx.lineTo(bx - 3*mZoom, mBaseY - mh * 0.4);
+      ctx.lineTo(bx, mBaseY - mh);
+      ctx.lineTo(bx + 3*mZoom, mBaseY - mh * 0.4);
+    }
+    ctx.lineTo(W, mBaseY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle=rgba(lerpC([16,20,22],sky.bot,.22),1);
+    ctx.beginPath();
+    ctx.moveTo(0, mBaseY);
+    for(let i=-28; i<=32; i++){
+      const bx = sx(i * 4.5 + 2);
+      const mh = (1.8 + hash(i, 2) * 2.8) * mZoom;
+      ctx.lineTo(bx - 2.2*mZoom, mBaseY - mh * 0.3);
+      ctx.lineTo(bx, mBaseY - mh);
+      ctx.lineTo(bx + 2.2*mZoom, mBaseY - mh * 0.3);
+    }
+    ctx.lineTo(W, mBaseY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  if(weatherType==='rain'){
+    ctx.save();ctx.globalAlpha=.35;
+    for(let i=0;i<80;i++){
+      const px=((i*37+now*.06)%W), py=((i*53+now*.12)%Math.max(50, surfaceScreenY));
+      ctx.strokeStyle='rgba(180,210,230,.4)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-3,py+8);ctx.stroke();
+    }
+    ctx.restore();
+  } else if(weatherType==='fog'){
+    ctx.save();ctx.globalAlpha=.18;
+    for(let i=0;i<5;i++){
+      const cx=((i*130+now*.005)%(W+100))-50, cy=Math.min(surfaceScreenY-20, 50+i*20+Math.sin(now*.001+i)*4);
+      const gr=ctx.createRadialGradient(cx,cy,10,cx,cy,120);
+      gr.addColorStop(0,'rgba(220,225,220,.8)');gr.addColorStop(1,'rgba(220,225,220,0)');
+      ctx.fillStyle=gr;ctx.fillRect(cx-120,cy-80,240,160);
+    }
+    ctx.restore();
+  }
+}
+
+function lerpAvg(hex1, hex2, t){
+  function parseColor(c){
+    if(typeof c === 'string' && c.startsWith('#')){
+      return [parseInt(c.slice(1,3),16)||0, parseInt(c.slice(3,5),16)||0, parseInt(c.slice(5,7),16)||0];
+    }
+    if(typeof c === 'string'){
+      const m = c.match(/\d+/g);
+      if(m && m.length >= 3) return [parseInt(m[0])||0, parseInt(m[1])||0, parseInt(m[2])||0];
+    }
+    return [40, 40, 40];
+  }
+  const a = parseColor(hex1), b = parseColor(hex2);
+  return rgba(lerpC(a, b, t), 1);
+}
+
+function drawGround(){
+  const top=MIN_Y, bottom=MAX_Y;
+  const left=Math.floor(camera.x-W/(2*TILE*camera.zoom))-3;
+  const right=Math.ceil(camera.x+W/(2*TILE*camera.zoom))+3;
+
+  for(let x=Math.max(WORLD_MIN_X,left);x<Math.min(WORLD_MAX_X,right);x++){
+    const s=terrain(x);
+    for(let y=top;y<=bottom;y++){
+      if(y<s) continue;
+      const px=sx(x),py=sy(y),sz=TILE*camera.zoom;
+      if(px+sz<0||px>W||py+sz<0||py>H)continue;
+
+      const depth=y-s;
+      let base;
+      if(y<2) base=depth<2?'#3b2b22':'#30231e';
+      else if(y<6) base='#30251f';
+      else if(y<10) base='#2c2a26';
+      else if(y<14) base='#293034';
+      else if(y<19) base='#242b2e';
+      else base='#1f2528';
+
+      let c=base;
+      const ore = getOreVein(x, y);
+      if(ore === 2) c = '#3e3725';
+      else if(ore === 1) c = '#3d4447';
+      else if(depth>5 && hash(x,y)>.91) c='#3a3730';
+
+      ctx.fillStyle=c;ctx.fillRect(Math.floor(px),Math.floor(py),Math.ceil(sz+1),Math.ceil(sz+1));
+
+      if(ore === 2 && sz > 14){
+        ctx.fillStyle='#e8c878';
+        ctx.fillRect(Math.floor(px+sz*0.3), Math.floor(py+sz*0.4), 2.5, 2.5);
+        ctx.fillRect(Math.floor(px+sz*0.7), Math.floor(py+sz*0.6), 2, 2);
+      }
+
+      if(depth>2){
+        ctx.fillStyle=`rgba(4,7,8,${Math.min(.55,(depth-2)*.025)})`;
+        ctx.fillRect(Math.floor(px),Math.floor(py),Math.ceil(sz+1),Math.ceil(sz+1));
+      }
+
+      if(camera.zoom>.65){
+        ctx.strokeStyle='rgba(12,16,17,.28)';
+        ctx.lineWidth=1;
+        ctx.strokeRect(Math.floor(px)+.5,Math.floor(py)+.5,Math.floor(sz)-1,Math.floor(sz)-1);
+      }
+    }
+  }
+
+  for(let x=Math.max(WORLD_MIN_X,left);x<Math.min(WORLD_MAX_X,right);x++){
+    const p=sx(x), pY=sy(terrain(x));
+    const sz=TILE*camera.zoom;
+    const grassHeight = Math.max(20, sz*0.70);
+    const earthHeight = Math.max(16, sz*0.40);
+
+    ctx.fillStyle = '#8b6b4a';
+    ctx.fillRect(Math.floor(p), Math.floor(pY - grassHeight - earthHeight), Math.ceil(sz+1), Math.ceil(earthHeight));
+
+    ctx.fillStyle='#5c7042';
+    ctx.fillRect(Math.floor(p), Math.floor(pY-grassHeight), Math.ceil(sz+1), Math.ceil(grassHeight));
+    ctx.fillStyle='#4a5f3a';
+    ctx.fillRect(Math.floor(p), Math.floor(pY-grassHeight - Math.max(8, sz*0.20)), Math.ceil(sz+1), Math.ceil(Math.max(8, sz*0.20)));
+
+    for(let i=0;i<5;i++){
+      const gx = p+4+i*(sz-8)/4 + hash(x+i*3, 99)*3;
+      const gy = pY-grassHeight + hash(x+i*7, 55)*grassHeight*0.5;
+      ctx.fillStyle='#6a8a4a';
+      ctx.fillRect(gx, gy-3, 1.8, 5+hash(x+i*11, 22)*4);
+    }
+  }
+
+  for(let x=Math.max(WORLD_MIN_X,left);x<Math.min(WORLD_MAX_X,right);x++){
+    for(let y=top;y<=bottom;y++){
+      if(y <= 0.5) continue;
+      const key=x+','+y;
+      if(!dugTiles.has(key)) continue;
+      const px=sx(x), py=sy(y), sz=TILE*camera.zoom;
+      if(px+sz<0||px>W||py+sz<0||py>H)continue;
+      ctx.fillStyle='rgba(0,0,0,0.52)';
+      ctx.fillRect(Math.floor(px), Math.floor(py), Math.ceil(sz+1), Math.ceil(sz+1));
+      ctx.strokeStyle='rgba(0,0,0,0.65)';
+      ctx.lineWidth=1;
+      ctx.strokeRect(Math.floor(px)+0.5, Math.floor(py)+0.5, Math.floor(sz)-1, Math.floor(sz)-1);
+    }
+  }
+
+  for(let x=Math.max(WORLD_MIN_X,left);x<Math.min(WORLD_MAX_X,right);x++){
+    const px=sx(x), py=sy(1), sz=TILE*camera.zoom;
+    if(px+sz<0||px>W||py+sz<0||py>H) continue;
+    ctx.save();
+    if(x === 14){
+      ctx.strokeStyle='rgba(120, 240, 120, 0.9)';
+      ctx.shadowColor='rgba(120, 240, 120, 0.65)';
+      ctx.shadowBlur=4;
+      ctx.lineWidth=1.2;
+      ctx.strokeRect(Math.floor(px)+0.5, Math.floor(py)+0.5, Math.floor(sz)-1, Math.floor(sz)-1);
+    } else {
+      ctx.strokeStyle='rgba(235, 60, 60, 0.85)';
+      ctx.shadowColor='rgba(235, 60, 60, 0.65)';
+      ctx.shadowBlur=4;
+      ctx.lineWidth=1.0;
+      ctx.strokeRect(Math.floor(px)+0.5, Math.floor(py)+0.5, Math.floor(sz)-1, Math.floor(sz)-1);
+    }
+    ctx.restore();
+  }
+
+  drawWaterTable();
+
+  const lineY=sy(0);
+  ctx.save();
+  ctx.shadowColor='rgba(214,183,101,.5)';ctx.shadowBlur=6;
+  ctx.fillStyle='rgba(214,183,101,.28)';
+  ctx.fillRect(0,lineY-1,W,2);
+  ctx.restore();
+  ctx.fillStyle='#c9b16b';ctx.font='10px monospace';ctx.textAlign='left';
+  ctx.fillText('OBERFLÄCHE · 0 m',12,lineY-7);
+}
+
+function drawWaterTable(){
+  const wy0=sy(15);
+  if(wy0>=H) return;
+  const waterH = H - wy0;
+  if(waterH < 6) return;
+  const now=performance.now();
+  const g=ctx.createLinearGradient(0,wy0,0,H);
+  g.addColorStop(0,'rgba(58,124,144,.34)');
+  g.addColorStop(1,'rgba(10,34,44,.66)');
+  ctx.fillStyle=g;ctx.fillRect(0,wy0,W,waterH);
+
+  ctx.strokeStyle='rgba(150,206,214,.35)';ctx.lineWidth=1.4;
+  ctx.beginPath();
+  for(let x=0;x<=W;x+=8){
+    const yy=wy0+Math.sin(x*.045+now*.0016)*2.2;
+    if(x===0)ctx.moveTo(x,yy);else ctx.lineTo(x,yy);
+  }
+  ctx.stroke();
+}
+
+function lantern(cx,cy,radius,warmth,now){
+  const flicker=.82+.18*Math.sin(now*.006+cx*3.1)+.06*Math.sin(now*.021+cy);
+  const gradRadius = Math.max(0.1, radius * flicker);
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,gradRadius);
+  g.addColorStop(0,rgba(warmth,.55*flicker));
+  g.addColorStop(.5,rgba(warmth,.22*flicker));
+  g.addColorStop(1,rgba(warmth,0));
+  ctx.fillStyle=g;ctx.fillRect(cx-radius,cy-radius,radius*2,radius*2);
+  ctx.fillStyle=`rgba(255,236,190,${(.75*flicker).toFixed(2)})`;
+  ctx.beginPath();ctx.arc(cx,cy,Math.max(1.4,2*camera.zoom),0,Math.PI*2);ctx.fill();
+}
+
+function drawRooms(){
+  rooms.forEach(room);
+}
+
+function room(r){
+  const x=sx(r.x), y=sy(r.y), w=r.w*TILE*camera.zoom, h=r.h*TILE*camera.zoom;
+
+  let fill, accent;
+  if(r.type==='hut'){
+    fill='#8a7a5a'; accent='#b89a6a';
+  } else if(r.type==='entrance'){
+    fill='#7a6a4a'; accent='#b89a6a';
+  } else if(r.type==='bedroom'){
+    fill='#4a3d37'; accent='#a99a82';
+  } else if(r.type==='farm'){
+    fill='#345342'; accent='#79b879';
+  } else {
+    fill='#3a302b'; accent='#b69b62';
+  }
+
+  ctx.fillStyle=fill; ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle=accent; ctx.lineWidth=Math.max(1,1.3*camera.zoom);
+  ctx.strokeRect(x+0.5,y+0.5,w-1,h-1);
+
+  if(r.type==='hut'){
+    const dh = h*0.4;
+    ctx.beginPath();
+    ctx.moveTo(x-2, y);
+    ctx.lineTo(x+w/2, y-dh);
+    ctx.lineTo(x+w+2, y);
+    ctx.closePath();
+    ctx.fillStyle='#6d4c2a';
+    ctx.fill();
+    ctx.strokeStyle='#4a3420';
+    ctx.lineWidth=1.5;
+    ctx.stroke();
+    ctx.fillStyle='#4a3728';
+    ctx.fillRect(x+w/2-4, y+h-7, 8, 7);
+    ctx.fillStyle='#b89a6a';
+    ctx.fillRect(x+w/2-0.5, y+h-4, 1, 4);
+    ctx.fillStyle='#6a8a9a';
+    ctx.fillRect(x+3, y+4, 5, 5);
+    ctx.fillRect(x+w-8, y+4, 5, 5);
+  } else if(r.type==='entrance'){
+    ctx.fillStyle='#4a3728';
+    ctx.fillRect(x+w*0.35, y+h*0.4, w*0.3, h*0.3);
+    ctx.fillStyle='#b89a6a';
+    ctx.fillRect(x+w*0.45, y+h*0.45, w*0.1, h*0.2);
+  } else if(r.type==='bedroom'){
+    for(let i=0;i<Math.min(3, r.w);i++){
+      const bx=x+6+i*(w-12)/2;
+      ctx.fillStyle='#1c1c1a';
+      ctx.fillRect(bx-1,y+h*0.5, (w-16)/2+2, h*0.35);
+      ctx.fillStyle='#3f6f52';
+      ctx.fillRect(bx,y+h*0.52, (w-16)/2, h*0.28);
+    }
+  } else if(r.type==='farm'){
+    for(let i=0;i<4;i++){
+      const bx=x+8+i*(w-16)/3;
+      ctx.fillStyle='#1c211c';
+      ctx.fillRect(bx-1,y+h*0.55, (w-20)/3+2, h*0.3);
+      ctx.fillStyle='#71955a';
+      for(let k=0;k<3;k++){
+        ctx.fillRect(bx+3+k*6, y+h*0.5-(k%2)*4, 3, 6);
+      }
+    }
+  }
+
+  ctx.save();
+  ctx.shadowColor='#000a'; ctx.shadowBlur=4;
+  ctx.fillStyle='#e0ddd0';
+  ctx.font=`${Math.max(9,10*camera.zoom)}px monospace`;
+  ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText(r.name, x+w/2, y-4);
+  ctx.restore();
+}
+
+function drawWell(){
+  const x=sx(well.x), y=sy(well.y), s=TILE*camera.zoom;
+  const now=performance.now();
+
+  lantern(x+s*.55, y-s*.3, 34*camera.zoom, [255,206,140], now);
+
+  ctx.fillStyle='#544a3d'; ctx.fillRect(x-s*.4, y-s*.14, s*.8, s*.44);
+  ctx.fillStyle='#625647'; ctx.fillRect(x-s*.38, y-s*.12, s*.76, s*.42);
+  ctx.fillStyle='#3a342a'; ctx.fillRect(x-s*.26, y-s*.05, s*.52, s*.18);
+  ctx.fillStyle='#1c3138'; ctx.fillRect(x-s*.22, y+s*.0, s*.44, s*.1);
+  ctx.strokeStyle='#a99060'; ctx.lineWidth=2;
+  ctx.strokeRect(x-s*.38, y-s*.12, s*.76, s*.42);
+
+  ctx.strokeStyle='#7a6a4c'; ctx.lineWidth=2.4;
+  ctx.beginPath(); ctx.moveTo(x-s*.34, y-s*.45); ctx.lineTo(x+s*.34, y-s*.45); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-s*.22, y-s*.45); ctx.lineTo(x-s*.22, y-s*.1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-s*.22, y-s*.45); ctx.lineTo(x+s*.22, y-s*.1); ctx.stroke();
+  ctx.fillStyle='#5a3d24'; ctx.fillRect(x-s*.12, y-s*.38, s*.24, s*.08);
+
+  ctx.save();
+  ctx.shadowColor='#000a'; ctx.shadowBlur=4;
+  ctx.fillStyle='#e0ddd0';
+  ctx.font=`${Math.max(9,9*camera.zoom)}px monospace`;
+  ctx.textAlign='center';
+  ctx.fillText('💧 Brunnen', x, y-s*.55);
+  ctx.restore();
+}
+
+function drawTrees(){
+  trees.forEach(t=>{
+    const x=sx(t.x), y=sy(t.y);
+    const scale = t.scale || 1.0;
+    const s=TILE*camera.zoom * scale;
+
+    ctx.fillStyle='#422c1b';
+    ctx.fillRect(x-s*.10, y-s*.60, s*.20, s*.60);
+    ctx.fillStyle='#321f12';
+    ctx.fillRect(x-s*.04, y-s*.55, s*.08, s*.55);
+
+    ctx.fillStyle='#1e3a1e';
+    ctx.beginPath();
+    ctx.arc(x, y-s*.95, Math.max(1, s*.45), 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle='#284d28';
+    ctx.beginPath();
+    ctx.arc(x-s*.15, y-s*.85, Math.max(1, s*.38), 0, Math.PI*2);
+    ctx.arc(x+s*.15, y-s*.85, Math.max(1, s*.38), 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle='#376337';
+    ctx.beginPath();
+    ctx.arc(x, y-s*1.05, Math.max(1, s*.34), 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle='#4c7d4c';
+    ctx.beginPath();
+    ctx.arc(x-s*.10, y-s*1.15, Math.max(1, s*.22), 0, Math.PI*2);
+    ctx.arc(x+s*.08, y-s*1.12, Math.max(1, s*.20), 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.shadowColor='#000a'; ctx.shadowBlur=4;
+    ctx.fillStyle='#d8dbd0';
+    ctx.font=`${Math.max(8, 8.5*camera.zoom)}px monospace`;
+    ctx.textAlign='center';
+    ctx.fillText('🌳 Baum', x, y-s*1.38);
+    ctx.restore();
+  });
+}
+
+function drawRocks(){
+  rocks.forEach(rk=>{
+    const x=sx(rk.x), y=sy(rk.y);
+    const scale = rk.scale || 1.0;
+    const s=TILE*camera.zoom * scale;
+
+    ctx.fillStyle='#5c6368';
+    ctx.beginPath();
+    ctx.moveTo(x - s*0.4, y);
+    ctx.lineTo(x - s*0.45, y - s*0.22);
+    ctx.lineTo(x - s*0.25, y - s*0.48);
+    ctx.lineTo(x + s*0.1, y - s*0.52);
+    ctx.lineTo(x + s*0.42, y - s*0.28);
+    ctx.lineTo(x + s*0.38, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle='#454b50';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s*0.5);
+    ctx.lineTo(x + s*0.42, y - s*0.28);
+    ctx.lineTo(x + s*0.38, y);
+    ctx.lineTo(x + s*0.05, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle='#7a838a';
+    ctx.lineWidth=Math.max(1, 1.2*camera.zoom);
+    ctx.beginPath();
+    ctx.moveTo(x - s*0.45, y - s*0.22);
+    ctx.lineTo(x - s*0.25, y - s*0.48);
+    ctx.lineTo(x + s*0.1, y - s*0.52);
+    ctx.stroke();
+
+    ctx.fillStyle='#586d48';
+    ctx.fillRect(x - s*0.2, y - s*0.15, s*0.18, s*0.08);
+
+    ctx.save();
+    ctx.shadowColor='#000a'; ctx.shadowBlur=4;
+    ctx.fillStyle='#d8dbd0';
+    ctx.font=`${Math.max(8, 8.5*camera.zoom)}px monospace`;
+    ctx.textAlign='center';
+    ctx.fillText('🪨 Felsen', x, y - s*0.65);
+    ctx.restore();
+  });
+}
+
+function drawPeople(){
+  const now=performance.now();
+  const isDialogueActive = (dialogueInitialDelay <= 0 && currentDialogueIndex < activeDialogues.length);
+
+  for(const p of people){
+    const x=sx(p.x), y=sy(p.y);
+    const s=TILE*camera.zoom;
+
+    const isMoving = p.task && (p.task.phase === 'go' || p.task.phase === 'return');
+    const bob = isMoving ? Math.sin(now * 0.015 + p.id) * (1.5 * camera.zoom) : 0;
+
+    ctx.fillStyle='rgba(0,0,0,.3)';
+    ctx.beginPath(); ctx.ellipse(x, y+s*.22, Math.max(1, s*.16), Math.max(1, s*.06), 0, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle=p.color;
+    ctx.fillRect(x-s*.1, y-s*.25 + bob, s*.2, s*.35);
+    ctx.fillStyle='#2a353a';
+    ctx.fillRect(x-s*.08, y+s*.1 + bob, s*.16, s*.14);
+
+    ctx.fillStyle='#eeddb8';
+    ctx.beginPath(); ctx.arc(x, y-s*.35 + bob, Math.max(1, s*.12), 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle='#4a3525';
+    ctx.fillRect(x-s*.12, y-s*.47 + bob, s*.24, s*.1);
+
+    ctx.fillStyle='#222';
+    if(p.dir>0){
+      ctx.fillRect(x+s*.03, y-s*.37 + bob, 2, 2);
+    } else {
+      ctx.fillRect(x-s*.05, y-s*.37 + bob, 2, 2);
+    }
+
+    if(p.task){
+      if(p.task.phase === 'action' && p.task.type === 'dig'){
+        const swing = Math.sin(now * 0.02) * (8 * camera.zoom);
+        ctx.save();
+        ctx.font=`${Math.max(10,12*camera.zoom)}px monospace`;
+        ctx.fillText('⛏️', x + (p.dir * 8 * camera.zoom) + swing, y - s*0.2 + bob);
+        ctx.restore();
+      } else if(p.task.phase === 'return'){
+        const ico = p.task.type==='water'?'💧':p.task.type==='wood'?'🪵':p.task.type==='stone'?'🪨':'🔩';
+        ctx.save();
+        ctx.font=`${Math.max(9,10*camera.zoom)}px monospace`;
+        ctx.fillText(ico, x - (p.dir * 7 * camera.zoom), y - s*0.28 + bob);
+        ctx.restore();
+      }
+    }
+
+    if(p.y>1){
+      lantern(x, y-s*.45 + bob, 22*camera.zoom, [255,230,170], now);
+    }
+
+    if(p.rested > 0){
+      ctx.save();
+      ctx.fillStyle='#78b777';
+      ctx.font=`bold ${Math.max(7,8*camera.zoom)}px monospace`;
+      ctx.fillText('⚡+50%', x, y-s*0.95 + bob);
+      ctx.restore();
+    }
+
+    if(food === 0 || water === 0){
+      ctx.save();
+      ctx.font=`${Math.max(8,9*camera.zoom)}px monospace`;
+      ctx.fillText(food===0?'🥣❌':'💧❌', x, y-s*0.8 + bob);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.shadowColor='#000'; ctx.shadowBlur=3;
+    ctx.fillStyle='#fff';
+    ctx.font=`${Math.max(8,9*camera.zoom)}px monospace`;
+    ctx.textAlign='center';
+    ctx.fillText(p.name, x, y-s*.55 + bob);
+    ctx.restore();
+
+    if(p.task && p.task.phase === 'action'){
+      const progWidth = Math.max(20, s * 0.8);
+      const progPercent = Math.min(1.0, (p.task.progress || 0) / 4000);
+      const bx = x - progWidth/2;
+      const by = y - s * 0.95;
+      ctx.fillStyle = 'rgba(10, 16, 20, 0.75)';
+      ctx.fillRect(bx, by, progWidth, 4);
+      ctx.fillStyle = p.task.type === 'water' ? '#5b9db4' : p.task.type === 'wood' ? '#b89a6a' : p.task.type === 'stone' ? '#8a9499' : '#d5ad5a';
+      ctx.fillRect(bx + 1, by + 1, (progWidth - 2) * progPercent, 2);
+    }
+
+    // Mini-Gedankenblase nur zeichnen wenn keine Haupt-Sprechblase aktiv ist (Verhindert Überlappung)
+    if(!isDialogueActive && p.barkText && p.barkTimer > 0){
+      drawBarkBubble(p, p.barkText);
+    }
+  }
+}
+
+function drawBarkBubble(person, text){
+  const px = sx(person.x);
+  const py = sy(person.y - 0.75);
+  ctx.save();
+  ctx.font = `600 10.5px ui-monospace, SFMono-Regular, monospace`;
+  const w = ctx.measureText(text).width + 16;
+  const bx = px - w/2;
+  const by = py - 24;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(bx, by, w, 20, 8) : ctx.rect(bx, by, w, 20);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#111';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, px, by + 14);
+  ctx.restore();
+}
+
+function drawSpeechBubble(person, text){
+  if(!person || !text) return;
+  const px = sx(person.x);
+  const py = sy(person.y - 0.75);
+  const maxW = Math.min(280, W - 28);
+  const fontSize = Math.max(10, Math.min(12, Math.floor(11 * Math.max(0.85, camera.zoom))));
+  
+  ctx.save();
+  ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  
+  const words = text.split(' ');
+  let lines = [];
+  let currentLine = '';
+  for(let i = 0; i < words.length; i++){
+    const testLine = currentLine ? currentLine + ' ' + words[i] : words[i];
+    const metrics = ctx.measureText(testLine);
+    if(metrics.width > maxW - 28 && currentLine){
+      lines.push(currentLine);
+      currentLine = words[i];
+    } else {
+      currentLine = testLine;
+    }
+  }
+  if(currentLine) lines.push(currentLine);
+
+  const lineHeight = fontSize + 5;
+  const boxH = lines.length * lineHeight + 26;
+  let boxW = 0;
+  for(const line of lines){
+    const w = ctx.measureText(line).width;
+    if(w > boxW) boxW = w;
+  }
+  boxW = Math.max(boxW + 28, 140);
+
+  let bx = px - boxW / 2;
+  if(bx < 12) bx = 12;
+  if(bx + boxW > W - 12) bx = W - 12 - boxW;
+  const by = py - boxH - 10;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#222d32';
+  ctx.lineWidth = 1.6;
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 12;
+
+  const r = 14;
+  const arrowX = Math.max(bx + 18, Math.min(bx + boxW - 18, px));
+  
+  ctx.beginPath();
+  ctx.moveTo(bx + r, by);
+  ctx.lineTo(bx + boxW - r, by);
+  ctx.quadraticCurveTo(bx + boxW, by, bx + boxW, by + r);
+  ctx.lineTo(bx + boxW, by + boxH - r);
+  ctx.quadraticCurveTo(bx + boxW, by + boxH, bx + boxW - r, by + boxH);
+  
+  ctx.lineTo(arrowX + 8, by + boxH);
+  ctx.lineTo(arrowX, by + boxH + 9);
+  ctx.lineTo(arrowX - 8, by + boxH);
+  
+  ctx.lineTo(bx + r, by + boxH);
+  ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - r);
+  ctx.lineTo(bx, by + r);
+  ctx.quadraticCurveTo(bx, by, bx + r, by);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+
+  ctx.fillStyle = '#87611c';
+  ctx.font = `bold ${fontSize - 0.5}px monospace`;
+  ctx.textAlign = 'left';
+  ctx.fillText('💬 ' + person.name, bx + 14, by + 16);
+
+  ctx.fillStyle = '#141a1c';
+  ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  for(let j = 0; j < lines.length; j++){
+    ctx.fillText(lines[j], bx + 14, by + 32 + j * lineHeight);
+  }
+  ctx.restore();
+}
+
+function drawDialogues(){
+  // Exakt EINE Sprechblase zur selben Zeit, streng sequentiell
+  if(dialogueInitialDelay <= 0 && currentDialogueIndex < activeDialogues.length){
+    const currentDiag = activeDialogues[currentDialogueIndex];
+    const speaker = people.find(p => p.name === currentDiag.personName);
+    if(speaker){
+      drawSpeechBubble(speaker, currentDiag.text);
+    }
+  }
+}
+
+function drawUndergroundAtmosphere(){
+  const surfaceY = sy(0.5);
+  if(surfaceY < H){
+    ctx.save();
+    const g = ctx.createLinearGradient(0, surfaceY, 0, H);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.05)');
+    g.addColorStop(0.5, 'rgba(0, 0, 0, 0.25)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, surfaceY, W, H - surfaceY);
+    ctx.restore();
+  }
+}
+
+function drawSelection(){
+  if(selectedPerson){
+    const p=people.find(p=>p.id===selectedPerson);
+    if(p){
+      const x=sx(p.x), y=sy(p.y), s=TILE*camera.zoom;
+      ctx.save();
+      ctx.strokeStyle='rgba(213,173,90,.9)';
+      ctx.lineWidth=2;
+      ctx.shadowColor='rgba(213,173,90,.5)';
+      ctx.shadowBlur=8;
+      ctx.strokeRect(x-s*.25, y-s*.6, s*.5, s*1.0);
+
+      if(p.task && p.task.path && p.task.path.length > 0){
+        ctx.strokeStyle = 'rgba(213,173,90,0.5)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for(const pt of p.task.path){
+          ctx.lineTo(sx(pt.x), sy(pt.y));
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  if(selectedTile){
+    const x=sx(selectedTile.x), y=sy(selectedTile.y), s=TILE*camera.zoom;
+    ctx.save();
+    ctx.strokeStyle='rgba(120,183,119,.95)';
+    ctx.lineWidth=2;
+    ctx.shadowColor='rgba(120,183,119,.6)';
+    ctx.shadowBlur=8;
+    ctx.strokeRect(Math.floor(x)+1, Math.floor(y)+1, Math.floor(s)-2, Math.floor(s)-2);
+    ctx.restore();
+  }
+
+  if(selectedObject){
+    const x=sx(selectedObject.x), y=sy(selectedObject.y), s=TILE*camera.zoom;
+    ctx.save();
+    ctx.strokeStyle='rgba(91,157,180,.95)';
+    ctx.lineWidth=2;
+    ctx.shadowColor='rgba(91,157,180,.6)';
+    ctx.shadowBlur=8;
+    ctx.strokeRect(x-s*.45, y-s*.6, s*.9, s*1.1);
+    ctx.restore();
+  }
+}
+
+function updateSelectionUI(){
+  if(selectedTile){
+    const key = selectedTile.x+','+selectedTile.y;
+    const isDug = dugTiles.has(key);
+    const isSurface = selectedTile.y <= 0.5;
+    tileInfo.style.display = 'flex';
+    tileInfo.querySelector('.coords').textContent = `Feld (${selectedTile.x}, ${selectedTile.y})`;
+    
+    if(isSurface){
+      digBtn.textContent = '⛔ Oberfläche';
+      digBtn.className = 'done';
+    } else if(isDug){
+      digBtn.textContent = '✓ Ausgegraben';
+      digBtn.className = 'done';
+    } else {
+      digBtn.textContent = '⛏ Graben (1💧)';
+      digBtn.className = '';
+    }
+  } else {
+    tileInfo.style.display = 'none';
+  }
+
+  if(selectedObject){
+    objectInfo.style.display = 'flex';
+    const nameEl = objectInfo.querySelector('.objName');
+    if(selectedObject.type === 'well'){
+      nameEl.textContent = '💧 Brunnen';
+      objActionBtn.textContent = '💧 Wasser sammeln';
+    } else if(selectedObject.type === 'tree'){
+      nameEl.textContent = '🌳 Baum';
+      objActionBtn.textContent = '🪵 Holz sammeln';
+    } else if(selectedObject.type === 'rock'){
+      nameEl.textContent = '🪨 Felsen';
+      objActionBtn.textContent = '🪨 Stein sammeln';
+    }
+  } else {
+    objectInfo.style.display = 'none';
+  }
+}
+
+function draw(){
+  ctx.fillStyle = '#080b0d';
+  ctx.fillRect(0, 0, W, H);
+  
+  drawSky();
+  drawGround();
+  drawRooms();
+  drawWell();
+  drawTrees();
+  drawRocks();
+  drawPeople();
+  drawUndergroundAtmosphere();
+  drawDialogues();
+  drawParticles();
+  drawFloatingTexts();
+  drawSelection();
+  updateSelectionUI();
+}
+
+function setCameraBounds(){
+  camera.x=Math.max(WORLD_MIN_X+6,Math.min(WORLD_MAX_X-6,camera.x));
+  camera.y=Math.max(MIN_Y+2,Math.min(MAX_Y-2,camera.y));
+}
+
+function setZoomAt(newZoom, centerX, centerY){
+  const z0=camera.zoom;
+  const z1=Math.max(.4,Math.min(2.5,z0*newZoom));
+  if(Math.abs(z0-z1)<.001)return;
+  const worldX=wx(centerX);
+  const worldY=wy(centerY);
+  camera.zoom=z1;
+  camera.x=worldX-(centerX-W/2)/(TILE*z1);
+  camera.y=worldY-(centerY-H*.48)/(TILE*z1);
+  camera.targetX = camera.x;
+  camera.targetY = camera.y;
+  setCameraBounds();
+  draw();
+}
+
+let pointerDownPos = {px:0, py:0};
+let pointerDownTime = 0;
+
+canvas.addEventListener('pointerdown',e=>{
+  const pos = getLocalPos(e);
+  drag={px:pos.px, py:pos.py, cx:camera.x, cy:camera.y};
+  pointerDownPos = {px:pos.px, py:pos.py};
+  pointerDownTime = performance.now();
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove',e=>{
+  const pos = getLocalPos(e);
+  const worldX=wx(pos.px), worldY=wy(pos.py);
+
+  if(drag){
+    const dx=(pos.px-drag.px)/(TILE*camera.zoom);
+    const dy=(pos.py-drag.py)/(TILE*camera.zoom);
+    camera.x=drag.cx-dx;
+    camera.y=drag.cy-dy;
+    camera.targetX = camera.x;
+    camera.targetY = camera.y;
+    setCameraBounds();
+    draw();
+  }
+
+  if(buildMode && selectedBuildType){
+    const gx=Math.floor(worldX);
+    const gy=Math.floor(worldY);
+    buildPreview.style.display='block';
+    buildPreview.style.width=(buildW*TILE*camera.zoom)+'px';
+    buildPreview.style.height=(buildH*TILE*camera.zoom)+'px';
+    buildPreview.style.left=sx(gx)+'px';
+    buildPreview.style.top=sy(gy)+'px';
+  } else {
+    buildPreview.style.display='none';
+  }
+
+  const r=rooms.find(r=>worldX>=r.x&&worldX<r.x+r.w&&worldY>=r.y&&worldY<r.y+r.h);
+  if(r && !buildMode){
+    roomTooltip.style.display='block';
+    roomTooltip.style.left=(pos.px+12)+'px';
+    roomTooltip.style.top=(pos.py+12)+'px';
+    roomTooltip.textContent=`${r.name} (${r.occupancy}/${r.maxOcc})`;
+  } else {
+    roomTooltip.style.display='none';
+  }
+});
+
+canvas.addEventListener('pointerup',e=>{
+  canvas.releasePointerCapture(e.pointerId);
+  const pos = getLocalPos(e);
+  const dist = Math.hypot(pos.px-pointerDownPos.px, pos.py-pointerDownPos.py);
+  const time = performance.now()-pointerDownTime;
+  const moved = dist > 8 || time > 450;
+  drag=null;
+
+  const worldX=wx(pos.px), worldY=wy(pos.py);
+
+  if(buildMode && selectedBuildType && !moved){
+    const gx=Math.floor(worldX);
+    const gy=Math.floor(worldY);
+    if(gx>=WORLD_MIN_X && gx+buildW<=WORLD_MAX_X && gy>=MIN_Y && gy+buildH<=MAX_Y){
+      let allDug = true;
+      if(selectedBuildType==='entrance' && gy===1){
+        allDug = true;
+      } else {
+        for(let x=gx;x<gx+buildW;x++){
+          for(let y=gy;y<gy+buildH;y++){
+            if(y<=0.5 || !dugTiles.has(x+','+y)){
+              allDug=false; break;
+            }
+          }
+        }
+      }
+      let collides=false;
+      for(const r of rooms){
+        if(gx < r.x + r.w && gx + buildW > r.x && gy < r.y + r.h && gy + buildH > r.y){
+          collides=true; break;
+        }
+      }
+      const enoughResources = wood >= buildCostWood && stone >= buildCostStone;
+      if(!collides && allDug && enoughResources){
+        wood -= buildCostWood;
+        stone -= buildCostStone;
+        addFloatingText(`-${buildCostWood}🪵 -${buildCostStone}🪨`, gx + buildW/2, gy, '#e56a6a');
+        addParticle(gx + buildW/2, gy + buildH/2, '#b89a6a', 10);
+        const newRoom={
+          id:'room_'+Date.now(),
+          name: selectedBuildType==='entrance'?'Eingang':selectedBuildType==='bedroom'?'Schlafplatz':'Farm',
+          icon: selectedBuildType==='entrance'?'🚪':selectedBuildType==='bedroom'?'🛏':'🌱',
+          x:gx, y:gy, w:buildW, h:buildH,
+          type:selectedBuildType,
+          desc: selectedBuildType==='entrance'?'Zugang in die Unterwelt':selectedBuildType==='bedroom'?'Betten und Erholung':'Pilze, Gemüse',
+          occupancy:0, maxOcc: selectedBuildType==='entrance'?4:6
+        };
+        rooms.push(newRoom);
+        addNotification(`🏗 ${newRoom.name} gebaut!`);
+
+        if(selectedBuildType === 'entrance'){
+          // Vorherige Barks löschen und saubere Sequenz starten
+          people.forEach(p => { p.barkText = null; p.barkTimer = 0; });
+          activeDialogues = [
+            { personName: 'Andrew', text: 'Sehr gut, jetzt grabe den Untergrund frei für den ersten Raum', duration: 10000 },
+            { personName: 'Marvin', text: 'Der Raum braucht mindestens 3x3 Felder platz', duration: 10000 },
+            { personName: 'Olaf', text: 'Bitte baue uns einen Schlafplatz', duration: 10000 }
+          ];
+          currentDialogueIndex = 0;
+          dialogueTimer = 0;
+          dialogueInitialDelay = 0;
+        }
+
+        updateQuests();
+        draw();
+      } else {
+        let msg = '';
+        if(collides) msg = 'Kollision mit Raum';
+        else if(!allDug) msg = 'Nicht alle Felder gegraben';
+        else if(!enoughResources) msg = `Fehlende Rohstoffe (${buildCostWood}🪵, ${buildCostStone}🪨 nötig)`;
+        addNotification('⚠️ '+msg);
+      }
+    } else {
+      addNotification('⚠️ Ungültige Position');
+    }
+    return;
+  }
+
+  if(!moved){
+    // 1. Brunnen
+    if(Math.hypot(worldX-well.x, worldY-(well.y-0.2)) < 1.6 || (Math.abs(worldX-well.x) < 1.3 && Math.abs(worldY-well.y) < 1.3)){
+      selectedObject = { type: 'well', x: well.x, y: well.y };
+      selectedTile = null;
+      selectedPerson = null;
+      addNotification('💧 Brunnen ausgewählt');
+      draw();
+      return;
+    }
+
+    // 2. Personen
+    let nearestPerson = null, minDistPerson = 999;
+    people.forEach(p => {
+      const d = Math.hypot(p.x - worldX, p.y - worldY);
+      if(d < minDistPerson){ minDistPerson = d; nearestPerson = p; }
+    });
+    if(minDistPerson < 0.75){
+      selectedPerson = nearestPerson.id;
+      selectedTile = null;
+      selectedObject = null;
+      addNotification(`👤 ${nearestPerson.name} · ${stateText(nearestPerson.state)}`);
+      updatePersonTracker(nearestPerson);
+      contextMenu.style.display = 'block';
+      contextMenu.style.left = (pos.px - 20) + 'px';
+      contextMenu.style.top = (pos.py - 10) + 'px';
+      draw();
+      return;
+    }
+
+    // 3. Felsen
+    let bestRock = null, bestRockDist = 999, bestRockIdx = -1;
+    for(let i = 0; i < rocks.length; i++){
+      const rk = rocks[i];
+      const sc = rk.scale || 1.0;
+      const dx = Math.abs(worldX - rk.x);
+      const dy = worldY - (rk.y - 0.25);
+      if(dx < Math.max(1.4, sc * 1.05) && dy >= -sc * 0.9 - 0.4 && dy <= 0.8){
+        const d = Math.hypot(worldX - rk.x, worldY - (rk.y - 0.25));
+        if(d < bestRockDist){
+          bestRockDist = d;
+          bestRock = rk;
+          bestRockIdx = i;
+        }
+      }
+    }
+    if(bestRock){
+      selectedObject = { type: 'rock', x: bestRock.x, y: bestRock.y, index: bestRockIdx };
+      selectedTile = null;
+      selectedPerson = null;
+      addNotification('🪨 Felsen ausgewählt');
+      draw();
+      return;
+    }
+
+    // 4. Bäume
+    let bestTree = null, bestTreeDist = 999, bestTreeIdx = -1;
+    for(let i = 0; i < trees.length; i++){
+      const t = trees[i];
+      const sc = t.scale || 1.0;
+      const dx = Math.abs(worldX - t.x);
+      const dy = worldY - (t.y - 0.6);
+      if(dx < Math.max(1.5, sc * 0.8) && dy >= -sc * 1.2 - 0.4 && dy <= 1.0){
+        const d = Math.hypot(worldX - t.x, worldY - (t.y - 0.6));
+        if(d < bestTreeDist){
+          bestTreeDist = d;
+          bestTree = t;
+          bestTreeIdx = i;
+        }
+      }
+    }
+    if(bestTree){
+      selectedObject = { type: 'tree', x: bestTree.x, y: bestTree.y, index: bestTreeIdx };
+      selectedTile = null;
+      selectedPerson = null;
+      addNotification('🌳 Baum ausgewählt');
+      draw();
+      return;
+    }
+
+    // 5. Räume
+    const roomIndex=rooms.findIndex(r=>worldX>=r.x&&worldX<r.x+r.w&&worldY>=r.y&&worldY<r.y+r.h);
+    if(roomIndex !== -1){
+      const r = rooms[roomIndex];
+      if(demolishMode){
+        if(r.type === 'hut'){
+          addNotification('⛔ Die Start-Hütte kann nicht abgerissen werden');
+        } else {
+          const refundWood = r.type === 'bedroom' ? 8 : r.type === 'farm' ? 6 : 5;
+          const refundStone = r.type === 'bedroom' ? 5 : r.type === 'farm' ? 3 : 2;
+          wood += refundWood;
+          stone += refundStone;
+          addFloatingText(`+${refundWood}🪵 +${refundStone}🪨`, r.x + r.w/2, r.y, '#78b777');
+          addParticle(r.x + r.w/2, r.y + r.h/2, '#b89a6a', 12);
+          addNotification(`🗑️ ${r.name} abgerissen (+${refundWood} Holz, +${refundStone} Stein)`);
+          rooms.splice(roomIndex, 1);
+          updateQuests();
+          draw();
+        }
+        return;
+      }
+      selectedPerson=null;
+      selectedTile=null;
+      selectedObject=null;
+      addNotification(`🏠 ${r.name} · ${r.desc}`);
+      contextMenu.style.display='none';
+      draw();
+      return;
+    }
+
+    // 6. Felder
+    const gx=Math.floor(worldX), gy=Math.floor(worldY);
+    if(gx>=WORLD_MIN_X && gx<WORLD_MAX_X && gy>=MIN_Y && gy<=MAX_Y){
+      selectedTile={x:gx, y:gy};
+      selectedPerson=null;
+      selectedObject=null;
+      addNotification(`📍 Feld (${gx}, ${gy}) ausgewählt`);
+      contextMenu.style.display='none';
+    } else {
+      selectedTile=null;
+      selectedPerson=null;
+      selectedObject=null;
+      contextMenu.style.display='none';
+    }
+    draw();
+  }
+});
+
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const pos = getLocalPos(e);
+  setZoomAt(Math.exp(-e.deltaY*.001), pos.px, pos.py);
+},{passive:false});
+
+document.querySelectorAll('#contextMenu button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const action=btn.dataset.action;
+    if(action==='follow' && selectedPerson){
+      const p=people.find(p=>p.id===selectedPerson);
+      if(p){camera.targetX=p.x; camera.targetY=p.y; addNotification('👤 Folge '+p.name)}
+    }
+    if(action==='info' && selectedPerson){
+      const p=people.find(p=>p.id===selectedPerson);
+      if(p) addNotification(`📋 ${p.name} · ${stateText(p.state)} · Erholt: ${Math.floor(p.rested/1000)}s`);
+    }
+    contextMenu.style.display='none';
+  });
+});
+document.addEventListener('click',()=>{ contextMenu.style.display='none'; });
+
+digBtn.addEventListener('click',()=>{
+  if(!selectedTile) return;
+  const gx=selectedTile.x, gy=selectedTile.y;
+  if(gy <= 0.5){
+    addNotification('⛔ An der Oberfläche kann nicht gegraben werden');
+    return;
+  }
+  const key=gx+','+gy;
+  if(dugTiles.has(key)){
+    addNotification('⛔ Hier wurde bereits gegraben');
+    return;
+  }
+  if(water < 1){
+    addNotification('⚠️ Nicht genug Wasser zum Graben (1 Wasser benötigt)');
+    return;
+  }
+  if(gy === 1 && gx !== 14){
+    addNotification('⛔ Felder in Reihe 1 (außer 14,1) dürfen nicht gegraben werden');
+    return;
+  }
+  if(gx === 14 && gy === 2){
+    const hasEntrance = rooms.some(r => r.type === 'entrance' && r.x === 14 && r.y === 1);
+    if(!hasEntrance){
+      addNotification('⛔ Um (14,2) graben zu können, muss zuerst ein Eingang auf (14,1) gebaut werden');
+      return;
+    }
+  }
+  if(assignTask('dig', gx, gy, {key: key})){
+    water -= 1;
+    addFloatingText('-1 💧', gx, gy, '#e56a6a');
+    addParticle(gx, gy, '#5b9db4', 4);
+  }
+  draw();
+});
+
+objActionBtn.addEventListener('click',()=>{
+  if(!selectedObject) return;
+  const type = selectedObject.type;
+  let taskType, targetX, targetY;
+  if(type==='well'){
+    taskType = 'water';
+    targetX = well.x;
+    targetY = well.y + 0.1;
+  } else if(type==='tree'){
+    taskType = 'wood';
+    const idx = selectedObject.index;
+    const t = trees[idx];
+    targetX = t.x;
+    targetY = t.y + 0.1;
+  } else if(type==='rock'){
+    taskType = 'stone';
+    const idx = selectedObject.index;
+    const rk = rocks[idx];
+    targetX = rk.x;
+    targetY = rk.y + 0.1;
+  } else return;
+  if(assignTask(taskType, targetX, targetY)){
+    selectedObject = null;
+    draw();
+  }
+});
+
+function updatePersonTracker(p){
+  const el=document.getElementById('personTracker');
+  el.querySelector('.name').textContent=p.name;
+  el.querySelector('.state').textContent=stateText(p.state);
+  const prog = p.task ? Math.min(100, (p.task.progress || 0) / 50) : 0;
+  el.querySelector('.fill').style.width=Math.min(100, prog*100)+'%';
+  el.classList.add('show');
+}
+
+function openBuildMenu(){
+  document.querySelectorAll('#buildMenu .row button').forEach(btn=>{
+    const woodReq = parseInt(btn.dataset.wood);
+    const stoneReq = parseInt(btn.dataset.stone);
+    const costSpan = btn.querySelector('.cost');
+    if(costSpan){
+      const affordable = wood >= woodReq && stone >= stoneReq;
+      costSpan.style.color = affordable ? '#79b879' : '#e56a6a';
+    }
+  });
+  buildMenu.style.display='flex';
+}
+function closeBuildMenu(){
+  buildMenu.style.display='none';
+}
+
+buildMenuClose.addEventListener('click', closeBuildMenu);
+
+document.querySelectorAll('#buildMenu .row button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const type=btn.dataset.type;
+    const w=parseInt(btn.dataset.w);
+    const h=parseInt(btn.dataset.h);
+    const woodReq=parseInt(btn.dataset.wood);
+    const stoneReq=parseInt(btn.dataset.stone);
+    selectedBuildType=type;
+    buildW=w;
+    buildH=h;
+    buildCostWood=woodReq;
+    buildCostStone=stoneReq;
+    buildMode=true;
+    closeBuildMenu();
+    addNotification(`🏗 Baumodus: ${btn.textContent.trim()} (${w}×${h})`);
+    draw();
+  });
+});
+
+function setDockMode(mode){
+  btnSelect.classList.remove('active');
+  btnBuild.classList.remove('active');
+  btnDemolish.classList.remove('active');
+  btnMenu.classList.remove('active');
+
+  if(mode === 'select'){
+    buildMode = false;
+    demolishMode = false;
+    selectedBuildType = null;
+    btnSelect.classList.add('active');
+    addNotification('👆 Auswahlmodus aktiv');
+  } else if(mode === 'build'){
+    demolishMode = false;
+    btnBuild.classList.add('active');
+  } else if(mode === 'demolish'){
+    buildMode = false;
+    demolishMode = true;
+    selectedBuildType = null;
+    btnDemolish.classList.add('active');
+    addNotification('🗑️ Abrissmodus: Klicke auf Räume für Rohstoff-Rückerstattung');
+  }
+  draw();
+}
+
+btnSelect.addEventListener('click', ()=>{
+  closeBuildMenu();
+  gameMenuModal.style.display = 'none';
+  setDockMode('select');
+});
+
+btnBuild.addEventListener('click', ()=>{
+  gameMenuModal.style.display = 'none';
+  if(buildMode){
+    setDockMode('select');
+    closeBuildMenu();
+    addNotification('🏗 Baumodus beendet');
+  } else {
+    setDockMode('build');
+    openBuildMenu();
+  }
+});
+
+btnDemolish.addEventListener('click', ()=>{
+  closeBuildMenu();
+  gameMenuModal.style.display = 'none';
+  if(demolishMode){
+    setDockMode('select');
+  } else {
+    setDockMode('demolish');
+  }
+});
+
+btnMenu.addEventListener('click', ()=>{
+  closeBuildMenu();
+  gameMenuModal.style.display = (gameMenuModal.style.display === 'flex') ? 'none' : 'flex';
+});
+
+gameMenuClose.addEventListener('click', ()=>{
+  gameMenuModal.style.display = 'none';
+});
+
+document.getElementById('menuHome').addEventListener('click', ()=>{
+  camera.targetX=14.5; camera.targetY=2.5; camera.zoom=0.75;
+  addNotification('🏠 Kamera auf Kolonie ausgerichtet');
+  gameMenuModal.style.display = 'none';
+});
+
+document.getElementById('menuFollow').addEventListener('click', ()=>{
+  const p = people[0];
+  if(p){
+    camera.targetX=p.x; camera.targetY=p.y;
+    addNotification(`👤 Folge ${p.name}`);
+    updatePersonTracker(p);
+  }
+  gameMenuModal.style.display = 'none';
+});
+
+document.getElementById('menuZoomIn').addEventListener('click', ()=>{
+  setZoomAt(1.2, W/2, H/2);
+});
+
+document.getElementById('menuZoomOut').addEventListener('click', ()=>{
+  setZoomAt(0.83, W/2, H/2);
+});
+
+document.getElementById('menuPause').addEventListener('click', ()=>{
+  paused = !paused;
+  document.getElementById('pause').textContent = paused ? '▶' : 'Ⅱ';
+  addNotification(paused ? '⏸ Simulation pausiert' : '▶ Simulation läuft');
+  gameMenuModal.style.display = 'none';
+});
+
+document.getElementById('menuReset').addEventListener('click', ()=>{
+  document.getElementById('reset').click();
+  gameMenuModal.style.display = 'none';
+});
+
+document.getElementById('pause').onclick=()=>{
+  paused=!paused;
+  document.getElementById('pause').textContent=paused?'▶':'Ⅱ';
+  addNotification(paused?'⏸ Simulation pausiert':'▶ Simulation läuft');
+};
+
+document.getElementById('reset').onclick=()=>{
+  water=0; wood=0; stone=0; metal=0; food=4;
+  clockMinutes=360; day=1; lastFarmHour=-1;
+  people.forEach(p=>{ p.x = 14.2 + (p.id-1)*0.3; p.y = -0.8 + (p.id%2)*0.2; p.state='idle'; p.task=null; p.progress=0; p.idleTimer=0; p.rested=30000; p.barkText=null; p.barkTimer=0; });
+  activeDialogues = [...introDialogues];
+  dialogueInitialDelay = 5000;
+  currentDialogueIndex = 0;
+  dialogueTimer = 0;
+  camera.x=14.5; camera.y=2.5; camera.targetX=14.5; camera.targetY=2.5; camera.zoom=0.75;
+  selectedPerson=null; selectedTile=null; selectedObject=null;
+  dugTiles.clear();
+  rooms.length=0;
+  rooms.push({id:'hut_start', name:'Hütte', icon:'⌂', x:13, y:-1.8, w:3, h:2, type:'hut', desc:'Startpunkt an der Oberfläche', occupancy:0, maxOcc:6});
+  setDockMode('select');
+  closeBuildMenu();
+  updateQuests();
+  addNotification('🔄 Kolonie zurückgesetzt');
+  draw();
+};
+
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k===' '){ paused=!paused; document.getElementById('pause').textContent=paused?'▶':'Ⅱ'; addNotification(paused?'⏸ Pause':'▶ Weiter'); return; }
+  if(k==='h'){ camera.targetX=14.5; camera.targetY=2.5; camera.zoom=0.75; addNotification('🏠 Kamera zentriert'); return; }
+  const mult = e.shiftKey ? 2.2 : 1.0;
+  const step=(2.5/camera.zoom) * mult;
+  if(k==='a'||k==='arrowleft') { camera.x-=step; camera.targetX=camera.x; }
+  if(k==='d'||k==='arrowright') { camera.x+=step; camera.targetX=camera.x; }
+  if(k==='w'||k==='arrowup') { camera.y-=step; camera.targetY=camera.y; }
+  if(k==='s'||k==='arrowdown') { camera.y+=step; camera.targetY=camera.y; }
+  if(k==='+'||k==='=') return setZoomAt(1.12, W/2, H/2);
+  if(k==='-') return setZoomAt(.89, W/2, H/2);
+  if(k==='1') { setDockMode('select'); return; }
+  if(k==='2') { btnBuild.click(); return; }
+  if(k==='3') { btnDemolish.click(); return; }
+  if(k==='4'||k==='m') { btnMenu.click(); return; }
+  setCameraBounds(); draw();
+});
+
+function moveToward(p,tx,ty,amount){
+  const dx=tx-p.x, dy=ty-p.y, d=Math.hypot(dx,dy);
+  if(d<.06){ p.x=tx; p.y=ty; return true; }
+  const step = Math.min(amount, d);
+  const newX = p.x + dx/d*step;
+  const newY = p.y + dy/d*step;
+  
+  const isDigTarget = p.task && p.task.type === 'dig' && Math.floor(tx) === p.task.targetX && Math.floor(ty) === p.task.targetY ? {x: p.task.targetX, y: p.task.targetY} : false;
+  
+  if(!isWalkable(newX, newY, isDigTarget)) return false;
+  p.x = newX; p.y = newY;
+  p.dir = dx>0 ? 1 : -1;
+  return false;
+}
+
+function stateText(s){
+  const map = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', idle: '⏳ wartet' };
+  return map[s] || s;
+}
+
+function updatePeople(dt){
+  const hour = (clockMinutes/60)%24;
+  const isNight = hour >= 22 || hour < 5;
+
+  for(const p of people){
+    const inBedroom = rooms.some(r => r.type === 'bedroom' && p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h);
+    if(inBedroom){
+      p.rested = Math.min(60000, p.rested + dt * 2);
+    } else {
+      p.rested = Math.max(0, p.rested - dt);
+    }
+
+    if(p.barkTimer > 0){
+      p.barkTimer -= dt;
+      if(p.barkTimer <= 0) p.barkText = null;
+    }
+
+    let speedPenalty = 1.0;
+    if(food === 0) speedPenalty *= 0.55;
+    if(water === 0) speedPenalty *= 0.6;
+    const restedBoost = (p.rested > 0) ? 1.5 : 1.0;
+
+    const baseSpeed = 0.0012;
+    const speed = baseSpeed * speedPenalty * restedBoost;
+
+    if(!p.task){
+      if(p.state !== 'idle') p.state = 'idle';
+      p.idleTimer = (p.idleTimer || 0) + dt;
+
+      if(p.idleTimer >= 8000 && !isNight){
+        p.idleTimer = 0;
+        const taskData = getRandomAutonomousTask(p);
+        if(taskData && taskData.type !== 'idle'){
+          assignTask(taskData.type, taskData.x, taskData.y, null, p);
+        }
+      }
+      continue;
+    }
+
+    const task = p.task;
+    task.timeInPhase = (task.timeInPhase || 0) + dt;
+
+    if((task.phase === 'go' || task.phase === 'return') && task.timeInPhase >= 12000){
+      p.task = null;
+      p.state = 'idle';
+      p.idleTimer = 8500;
+      addNotification(`🔄 ${p.name} hat sich befreit und sucht neue Aufgabe`);
+      if(selectedPerson === p.id) updatePersonTracker(p);
+      continue;
+    }
+
+    if(task.phase === 'go'){
+      if(!task.path || task.path.length === 0){
+        task.path = findPath(p.x, p.y, task.targetX, task.targetY, task.type === 'dig');
+      }
+      if(task.path && task.path.length > 0){
+        const nextNode = task.path[0];
+        if(moveToward(p, nextNode.x, nextNode.y, dt * speed)){
+          task.path.shift();
+          if(task.path.length === 0){
+            task.phase = 'action';
+            task.progress = 0;
+            task.timeInPhase = 0;
+          }
+        }
+      } else {
+        task.phase = 'action';
+        task.progress = 0;
+        task.timeInPhase = 0;
+      }
+    } else if(task.phase === 'action'){
+      task.progress += dt * restedBoost;
+      if(Math.random() < 0.18){
+        const pColor = task.type === 'water' ? '#5b9db4' : task.type === 'wood' ? '#8a6538' : task.type === 'stone' ? '#78848c' : '#70543e';
+        addParticle(p.x, p.y + 0.1, pColor, 1);
+      }
+      const duration = 4000;
+      if(task.progress >= duration){
+        if(task.type === 'water'){
+          water += 3;
+          addFloatingText('+3 💧', p.x, p.y - 0.7, '#5b9db4');
+          addParticle(p.x, p.y, '#5b9db4', 6);
+          addNotification(`💧 ${p.name} hat Wasser geholt (+3)`);
+        } else if(task.type === 'wood'){
+          wood += 2;
+          addFloatingText('+2 🪵', p.x, p.y - 0.7, '#b89a6a');
+          addParticle(p.x, p.y, '#8a6538', 6);
+          addNotification(`🪵 ${p.name} hat Holz gesammelt (+2)`);
+        } else if(task.type === 'stone'){
+          stone += 2;
+          addFloatingText('+2 🪨', p.x, p.y - 0.7, '#8e9da6');
+          addParticle(p.x, p.y, '#6b767d', 6);
+          addNotification(`🪨 ${p.name} hat Stein gesammelt (+2)`);
+        } else if(task.type === 'dig'){
+          const key = task.extra ? task.extra.key : null;
+          if(key && !dugTiles.has(key)){
+            dugTiles.add(key);
+            
+            const ore = getOreVein(task.targetX, task.targetY);
+            let gainedStone = 2;
+            let gainedMetal = 0;
+
+            if(ore === 2){
+              gainedMetal = 2;
+              gainedStone = 3;
+            } else if(ore === 1){
+              gainedStone = 4;
+            } else if(task.targetY >= 6){
+              gainedMetal = 1;
+            }
+
+            stone += gainedStone;
+            metal += gainedMetal;
+
+            if(gainedMetal > 0){
+              addFloatingText(`+${gainedStone}🪨 +${gainedMetal}🔩`, task.targetX, task.targetY, '#d5ad5a');
+              addParticle(task.targetX, task.targetY, '#e8c878', 10);
+              addNotification(`⛏ ${p.name} fand eine Metall-Ader! (+${gainedStone} Stein, +${gainedMetal} Metall)`);
+            } else {
+              addFloatingText(`+${gainedStone}🪨`, task.targetX, task.targetY, '#d5ad5a');
+              addParticle(task.targetX, task.targetY, '#a0a0a0', 6);
+              addNotification(`⛏ ${p.name} hat gegraben (+${gainedStone} Stein)`);
+            }
+            updateQuests();
+          }
+        }
+        task.phase = 'return';
+        task.targetX = 14.2;
+        task.targetY = -0.8;
+        task.path = null;
+        task.progress = 0;
+        task.timeInPhase = 0;
+      }
+    } else if(task.phase === 'return'){
+      if(!task.path || task.path.length === 0){
+        task.path = findPath(p.x, p.y, task.targetX, task.targetY, false);
+      }
+      if(task.path && task.path.length > 0){
+        const nextNode = task.path[0];
+        if(moveToward(p, nextNode.x, nextNode.y, dt * speed)){
+          task.path.shift();
+          if(task.path.length === 0){
+            p.task = null;
+            p.state = 'idle';
+            p.idleTimer = 0;
+            addNotification(`✅ ${p.name} ist zurückgekehrt`);
+            if(selectedPerson === p.id) updatePersonTracker(p);
+          }
+        }
+      } else {
+        p.task = null;
+        p.state = 'idle';
+        p.idleTimer = 0;
+        addNotification(`✅ ${p.name} ist zurückgekehrt`);
+        if(selectedPerson === p.id) updatePersonTracker(p);
+      }
+    }
+    if(p.task){
+      const prog = p.task.progress || 0;
+      const maxProg = (p.task.phase === 'action') ? 4000 : 1000;
+      p.progress = Math.min(100, (prog / maxProg) * 100);
+    }
+  }
+}
+
+let last=performance.now();
+function loop(now){
+  const currentW = viewport.clientWidth;
+  const currentH = viewport.clientHeight;
+  if(currentW > 0 && currentH > 0 && (currentW !== W || currentH !== H)){
+    resize();
+  }
+
+  const dt=Math.min(80,now-last); last=now;
+  if(!paused){
+    if(camera.targetX !== undefined && camera.targetY !== undefined){
+      camera.x += (camera.targetX - camera.x) * 0.06;
+      camera.y += (camera.targetY - camera.y) * 0.06;
+      setCameraBounds();
+    }
+
+    updatePeople(dt);
+    updateFloatingTexts(dt);
+    updateParticles(dt);
+    clockMinutes += dt*(0.0025);
+    
+    // Mitternacht-Abrechnung (00:00 Uhr)
+    if(clockMinutes>=1440){
+      clockMinutes-=1440;
+      day++;
+      const foodNeeded = people.length;
+      const consumed = Math.min(food, foodNeeded);
+      food -= consumed;
+      if(consumed > 0){
+        addNotification(`🌙 Mitternacht: ${consumed} Nahrung verbraucht (${food} übrig)`);
+        addFloatingText(`-${consumed} 🥣`, 14.5, -1.0, '#b85e59');
+      } else {
+        addNotification(`⚠️ Mitternacht: Keine Nahrung vorhanden! Bewohner hungern!`);
+      }
+    }
+
+    // Farm-Produktion
+    const curHour = Math.floor(clockMinutes / 60);
+    if(curHour !== lastFarmHour){
+      lastFarmHour = curHour;
+      const farmCount = rooms.filter(r => r.type === 'farm').length;
+      if(farmCount > 0){
+        const produced = farmCount * 2;
+        food = Math.min(99, food + produced);
+        addFloatingText(`+${produced} 🥣`, 14.5, -1.0, '#78b777');
+        addNotification(`🌱 Farm-Ernte: +${produced} Nahrung erzeugt`);
+      }
+    }
+
+    updateWeather();
+
+    const isDialogueActive = (dialogueInitialDelay <= 0 && currentDialogueIndex < activeDialogues.length);
+
+    // Barks nur erzeugen wenn KEIN Hauptdialog läuft (Keine Überlappung)
+    if(!isDialogueActive){
+      barkIntervalTimer -= dt;
+      if(barkIntervalTimer <= 0){
+        barkIntervalTimer = 22000 + Math.random() * 14000;
+        const idlePeople = people.filter(p => !p.barkText);
+        if(idlePeople.length > 0){
+          const randomPerson = idlePeople[Math.floor(Math.random() * idlePeople.length)];
+          randomPerson.barkText = atmosphericBarks[Math.floor(Math.random() * atmosphericBarks.length)];
+          randomPerson.barkTimer = 4500;
+        }
+      }
+    } else {
+      // Während Dialog aktiv ist, alle Barks unterdrücken
+      people.forEach(p => { p.barkText = null; p.barkTimer = 0; });
+    }
+
+    if(dialogueInitialDelay > 0){
+      dialogueInitialDelay -= dt;
+    } else if(currentDialogueIndex < activeDialogues.length){
+      dialogueTimer += dt;
+      if(dialogueTimer >= activeDialogues[currentDialogueIndex].duration){
+        dialogueTimer = 0;
+        currentDialogueIndex++;
+      }
+    }
+  }
+  const mins=Math.floor(clockMinutes);
+  document.getElementById('day').textContent=day;
+  document.getElementById('clock').textContent=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
+  
+  document.getElementById('resWater').textContent=water;
+  document.getElementById('resWood').textContent=wood;
+  document.getElementById('resStone').textContent=stone;
+  document.getElementById('resMetal').textContent=metal;
+  document.getElementById('resFood').textContent=food;
+
+  const itemWater = document.getElementById('resItemWater');
+  const itemFood = document.getElementById('resItemFood');
+  if(water === 0) itemWater.classList.add('danger'); else itemWater.classList.remove('danger');
+  if(food === 0) itemFood.classList.add('danger'); else itemFood.classList.remove('danger');
+
+  document.getElementById('population').textContent=people.length;
+  rooms.forEach(r=>{ r.occupancy=people.filter(p=>p.x>=r.x&&p.x<r.x+r.w&&p.y>=r.y&&p.y<r.y+r.h).length; });
+  if(selectedPerson){
+    const p=people.find(p=>p.id===selectedPerson);
+    if(p) updatePersonTracker(p);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resize();
+updateQuests();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
