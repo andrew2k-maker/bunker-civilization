@@ -305,6 +305,20 @@ max-width:86vw;padding:7px 12px;border-radius:999px;background:rgba(20,26,18,.92
 border:1px solid #78b777;color:#dff0d8;font-size:12px;cursor:pointer;text-align:center}
 #undoBtn{position:absolute;z-index:37;left:50%;transform:translateX(-50%);bottom:170px;display:none;
 padding:9px 16px;border-radius:999px;background:#3d2f1f;color:#ffe9bb;border:1px solid #e8c878;cursor:pointer}
+
+#tutorialCard{position:absolute;z-index:34;left:50%;transform:translateX(-50%);bottom:118px;
+width:min(430px,92vw);padding:11px 13px;border-radius:14px;color:#f2ead8;
+background:linear-gradient(180deg,rgba(43,33,24,.96),rgba(23,18,8,.96));
+border:1px solid #e8c878;box-shadow:0 12px 36px #000c}
+#tutorialCard .tHead{display:flex;justify-content:space-between;align-items:center;
+color:#e8c878;font-size:11px;letter-spacing:.06em;margin-bottom:5px}
+#tutorialText{font-size:14.5px;line-height:1.45}
+#tutorialCard .tFoot{display:flex;justify-content:space-between;align-items:center;margin-top:9px}
+#tutorialDots{letter-spacing:3px;color:#8fe38f;font-size:11px}
+#tutorialAction{background:linear-gradient(180deg,#5a7a3a,#3d5a26);color:#fff;border:1px solid #8fe38f;
+border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
+#tutorialAction:active{transform:scale(.96)}
+#tutorialSkip{background:none;border:0;color:#cbbfa5;cursor:pointer;font-size:11px}
 </style>
 </head>
 <body>
@@ -363,6 +377,13 @@ padding:9px 16px;border-radius:999px;background:#3d2f1f;color:#ffe9bb;border:1px
   </div>
 
   <div class="build-preview" id="buildPreview"></div>
+  <div id="tutorialCard">
+    <div class="tHead"><span id="tutorialStep">Schritt 1/7</span>
+      <button id="tutorialSkip" title="Anleitung überspringen">Überspringen ✕</button></div>
+    <div id="tutorialText"></div>
+    <div class="tFoot"><span id="tutorialDots"></span>
+      <button id="tutorialAction">Los geht's →</button></div>
+  </div>
   <div id="queuePanel"><h4>📋 Aufgaben</h4><div id="queueList"></div>
   <div class="qnote">Bewohner arbeiten die Liste selbst ab. Baustellen haben Vorrang.</div></div>
   <div id="hintChip"></div>
@@ -986,6 +1007,69 @@ function updateQueuePanel(){
   });
   list.innerHTML=html||'<div class="qitem"><span>Keine offenen Aufgaben ✓</span></div>';
 }
+
+// ===== 83 Sanfter Start: Schritt-für-Schritt-Führung =====
+let tutorialDone=localStorage.getItem('bc-tutorial')==='done';
+let tutorialStepShown=-1;
+function tutorialState(){
+  const dugCount=dugTiles.size;
+  const hasEntrance=rooms.some(r=>r.type==='entrance');
+  const hasBedroom=rooms.some(r=>r.type==='bedroom'&&r.built!==false);
+  const hasFarm=rooms.some(r=>r.type==='farm'&&r.built!==false);
+  const hasStorage=rooms.some(r=>r.type==='storage'&&r.built!==false);
+  const steps=[
+    {done:water>=3||dugTiles.has('14,1'),icon:'💧',
+     text:'Willkommen, Meister! Tippe auf den <b>Brunnen</b> links und dann auf „Wasser sammeln“. Graben macht durstig.',
+     action:'Zum Brunnen',cam:{x:11,y:0}},
+    {done:dugTiles.has('14,1'),icon:'⛏',
+     text:'Tippe jetzt auf das <b>grün pulsierende Feld</b> unter der Hütte und dann auf „Graben“. Ein Bewohner macht die Arbeit.',
+     action:'Zum grünen Feld',cam:{x:14.5,y:1.5}},
+    {done:hasEntrance,icon:'🚪',
+     text:'Öffne <b>Bauen</b> und setze einen <b>Eingang</b> auf das gegrabene Feld. Material wird hergetragen, ein Bewohner hämmert ihn fertig.',
+     action:'Baumenü öffnen',cam:{x:14.5,y:1.5},openBuild:true},
+    {done:dugCount>=10,icon:'🕳',
+     text:'Grabe unter dem Eingang eine <b>3×3-Fläche</b> frei. Grüne Felder sind grabbar, Aufgaben landen in der Warteschlange.',
+     action:'Nach unten schauen',cam:{x:14.5,y:3.5}},
+    {done:hasBedroom,icon:'🛏',
+     text:'Baue dort einen <b>Schlafplatz</b>. Er wird komplett gebaut – Wände, Tür und Fackel sind inklusive.',
+     action:'Baumenü öffnen',cam:{x:14.5,y:3.5},openBuild:true},
+    {done:hasFarm,icon:'🌱',
+     text:'Jetzt eine <b>Farm</b> für Nahrung. Sie produziert stündlich, solange sie Licht hat.',
+     action:'Baumenü öffnen',cam:{x:14.5,y:4},openBuild:true},
+    {done:hasStorage,icon:'📦',
+     text:'Zuletzt ein <b>Lager</b> unter Tage: Träger holen Material dann von dort statt aus dem Haupthaus. Danach bist du frei – grabe Richtung Signal!',
+     action:'Baumenü öffnen',cam:{x:14.5,y:4},openBuild:true}
+  ];
+  const idx=steps.findIndex(s=>!s.done);
+  return {steps,idx:idx===-1?steps.length:idx};
+}
+function updateTutorial(){
+  const card=document.getElementById('tutorialCard');
+  if(!card)return;
+  if(tutorialDone){card.style.display='none';return}
+  const {steps,idx}=tutorialState();
+  if(idx>=steps.length){
+    tutorialDone=true;localStorage.setItem('bc-tutorial','done');
+    card.style.display='none';
+    addNotification('🎓 Anleitung geschafft – die Kolonie gehört dir!');
+    const s=people[0];if(s){s.barkText='Jetzt graben wir Richtung Signal, Meister! 📡';s.barkTimer=6000}
+    return;
+  }
+  card.style.display='block';
+  if(idx!==tutorialStepShown){
+    tutorialStepShown=idx;
+    const s=steps[idx];
+    document.getElementById('tutorialStep').textContent=`${s.icon} SCHRITT ${idx+1}/${steps.length}`;
+    document.getElementById('tutorialText').innerHTML=s.text;
+    document.getElementById('tutorialDots').textContent=
+      steps.map((_,i)=>i<idx?'●':i===idx?'◉':'○').join('');
+    document.getElementById('tutorialAction').textContent=s.action+' →';
+    const speaker=people[idx%people.length];
+    if(speaker&&!speaker.barkText){
+      speaker.barkText=s.text.replace(/<[^>]+>/g,'');speaker.barkTimer=7000;
+    }
+  }
+}
 function finishRoom(r,builder){
   const wasUpgrade=!!(r.construction&&r.construction.upgrade);
   if(r.construction&&r.construction.pendingLevel){
@@ -1006,7 +1090,7 @@ function finishRoom(r,builder){
   playSound('success');
   addNotification(wasUpgrade?`⬆ ${r.name} – Stufe ${r.level} fertig!`:`🏗 ${r.name} fertig gebaut (Wände, Tür, Fackel inklusive)`);
   if(builder){builder.barkText=r.type==='storage'?'Lager fertig! Jetzt holen wir Material von hier 📦':r.name+' ist fertig! 🔨';builder.barkTimer=4500}
-  updateQuests();saveGame();
+  updateQuests();saveGame();updateTutorial();
 }
 function startConstruction(r,isUpgrade=false,costs=null){
   r.built=isUpgrade?r.built:false;
@@ -3390,7 +3474,7 @@ function updatePeople(dt){
               addParticle(task.targetX, task.targetY, '#a0a0a0', 6);
               addNotification(`⛏ ${p.name} hat gegraben (+${gainedStone} Stein)`);
             }
-            playSound('dig');updateQuests();checkDepthGoals();
+            playSound('dig');updateQuests();checkDepthGoals();updateTutorial();
           }
         }
         if(task.type==='build'){
@@ -3621,7 +3705,19 @@ document.getElementById('undoBtn').addEventListener('click',()=>{
 document.getElementById('hintChip').addEventListener('click',e=>{
   dismissedHints.add(e.currentTarget.dataset.key);updateHints();
 });
-setInterval(()=>{forecastCheck();updateHints();updateQueuePanel()},18000);
+setInterval(()=>{forecastCheck();updateHints();updateQueuePanel();updateTutorial()},4000);
+document.getElementById('tutorialSkip').addEventListener('click',()=>{
+  tutorialDone=true;localStorage.setItem('bc-tutorial','done');updateTutorial();
+  addNotification('🎓 Anleitung übersprungen – Hinweise gibt es nur noch bei Problemen');
+});
+document.getElementById('tutorialAction').addEventListener('click',()=>{
+  const {steps,idx}=tutorialState();if(idx>=steps.length)return;
+  const s=steps[idx];
+  if(s.cam){camera.targetX=s.cam.x;camera.targetY=s.cam.y}
+  if(s.openBuild)openBuildMenu();
+  playSound('click');
+});
+updateTutorial();
 setTimeout(()=>{forecastCheck();updateHints()},6000);
 resize();
 updateQuests();
