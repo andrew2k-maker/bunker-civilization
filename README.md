@@ -20,3 +20,5 @@ Schwesterprojekt: [bunkerbau](https://github.com/andrew2k-maker/bunkerbau) – r
 Arbeitsregeln und bekannte Schwachstellen stehen in `AGENTS.md`.
 
 - Grafik-Upgrade: Fachwerk-Hütte mit Rauch, drei Baumtypen, Acker/Weg/Blumen, Untergrund-Texturen mit Kristallen/Fossilien, Brunnen mit Dach, Lagerfeuer, Sterne/Mondphase/Vögel, animierte Bewohner, Glühwürmchen, Holz-UI
+- Ausbaustufen (39): Hütte→Haus→Kolonie-Hof, Eingang→Stollen→Tiefenstollen, Schlafplatz/Farm bis Stufe 3 mit echten Effekten
+- Grabbare Felder pulsieren grün mit ⛏ plus Legende; Spielstand speichert automatisch, Pinch-Zoom und Kamera-Trägheit
