@@ -458,6 +458,34 @@ let lampTiles=new Set();   // Lampen (starke Lichtquelle)
 let doorTiles=new Set();   // Türen
 const FIXTURE_TYPES=['torch','lamp','door','woodwall','stonewall'];
 let lightCache=null, lightCacheAt=0;
+let reachedDepths=new Set();
+const DEPTH_GOALS=[
+ {depth:5,food:4,metal:0,text:'Alte Stollenbalken! Jemand war vor uns hier unten...'},
+ {depth:10,food:0,metal:4,text:'Das Signal wird klarer. Es kommt von noch tiefer unten.'},
+ {depth:15,food:6,metal:4,text:'Kristalle und ein warmer Luftzug – die Tiefe lebt.'},
+ {depth:20,food:0,metal:10,text:'Signalquelle fast erreicht! Was wartet dort unten?'}
+];
+function maxDepthReached(){
+  let m=0;for(const k of dugTiles){const y=+k.split(',')[1];if(y>m)m=y}return m;
+}
+function checkDepthGoals(){
+  const d=maxDepthReached();
+  for(const g of DEPTH_GOALS){
+    if(d>=g.depth&&!reachedDepths.has(g.depth)){
+      reachedDepths.add(g.depth);
+      food=Math.min(99,food+g.food);metal+=g.metal;
+      addNotification(`🏆 Tiefen-Ziel ${g.depth} m erreicht!`+
+        (g.food?` +${g.food} 🥣`:'')+(g.metal?` +${g.metal} 🔩`:''));
+      addFloatingText(`🏆 ${g.depth} m`,14.5,d-1,'#e8c878');
+      const speaker=people[Math.floor(Math.random()*people.length)];
+      if(speaker){speaker.barkText=g.text;speaker.barkTimer=6000}
+      saveGame();
+    }
+  }
+  const next=DEPTH_GOALS.find(g=>!reachedDepths.has(g.depth));
+  const el=document.getElementById('colonyStatus');
+  if(el)el.textContent=`📡 Signal ${Math.min(100,d*5)}% · Tiefe ${d} m`+(next?` · Ziel ${next.depth} m`:' · Signalquelle erreicht');
+}
 function invalidateLight(){lightCache=null}
 let clockMinutes=360, day=1;
 
@@ -834,11 +862,37 @@ function finishRoom(r,builder){
   if(builder){builder.barkText=r.name+' ist fertig! 🔨';builder.barkTimer=4000}
   updateQuests();saveGame();
 }
-function startConstruction(r,isUpgrade=false){
+function startConstruction(r,isUpgrade=false,costs=null){
   r.built=isUpgrade?r.built:false;
+  const needWood=costs?costs.wood:0, needStone=costs?costs.stone:0;
   r.construction={progress:0,duration:r.type==='entrance'?5000:9000,upgrade:isUpgrade,
-    pendingLevel:isUpgrade?(r.level||1)+1:null,waiting:true};
+    pendingLevel:isUpgrade?(r.level||1)+1:null,waiting:true,
+    materials:{wood:{need:needWood,delivered:0,reserved:0},
+               stone:{need:needStone,delivered:0,reserved:0}}};
   assignBuilder(r);
+  assignCarriers(r);
+}
+function deliveredFraction(r){
+  const m=r.construction&&r.construction.materials;
+  if(!m)return 1;
+  const need=m.wood.need+m.stone.need;
+  return need?Math.min(1,(m.wood.delivered+m.stone.delivered)/need):1;
+}
+function assignCarriers(r){
+  if(!r.construction||!r.construction.materials)return;
+  let assigned=people.filter(pp=>pp.task&&pp.task.type==='deliver'&&pp.task.extra&&pp.task.extra.roomId===r.id).length;
+  for(const mat of ['wood','stone']){
+    const m=r.construction.materials[mat];
+    while(assigned<2&&m.delivered+m.reserved<m.need){
+      const idle=people.filter(pp=>!pp.task)
+        .sort((a,b)=>Math.hypot(a.x-14.5,a.y+.8)-Math.hypot(b.x-14.5,b.y+.8))[0];
+      if(!idle)return;
+      const amount=Math.min(5,m.need-m.delivered-m.reserved);
+      m.reserved+=amount;assigned++;
+      assignTask('deliver',14.5,-0.8,{roomId:r.id,mat,amount},idle);
+      idle.task.phase='fetch';
+    }
+  }
 }
 function assignBuilder(r){
   if(!r.construction)return false;
@@ -857,7 +911,7 @@ function assignTask(type, targetX, targetY, extraData, forcedPerson=null){
   npc.task = { type, targetX, targetY, progress: 0, phase: 'go', path: null, extra: extraData || null, timeInPhase: 0 };
   npc.state = type;
   npc.idleTimer = 0;
-  const typeNames = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen' };
+  const typeNames = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen', deliver: '📦 Material liefern' };
   addNotification(`👤 ${npc.name} wurde beauftragt: ${typeNames[type] || type}`);
   return true;
 }
@@ -1652,6 +1706,13 @@ function room(r){
     ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x+w,y);ctx.moveTo(x,y);ctx.lineTo(x+w,y+h);ctx.stroke();
     ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(x,y-16,w,9);
     ctx.fillStyle='#8fe38f';ctx.fillRect(x+1,y-15,(w-2)*pct,7);
+    if(r.construction.materials){
+      const mf=deliveredFraction(r), mm=r.construction.materials;
+      ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(x,y+h+3,w,8);
+      ctx.fillStyle='#e8a85e';ctx.fillRect(x+1,y+h+4,(w-2)*mf,6);
+      ctx.fillStyle='#fff';ctx.font=`${Math.max(8,8.5*camera.zoom)}px monospace`;ctx.textAlign='center';
+      ctx.fillText(`📦 🪵${mm.wood.delivered}/${mm.wood.need} 🪨${mm.stone.delivered}/${mm.stone.need}`,x+w/2,y+h+22);
+    }
     ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(8,9*camera.zoom)}px monospace`;ctx.textAlign='center';
     ctx.fillText('🔨 '+Math.round(pct*100)+'%',x+w/2,y-20);
     if(r.built===false){
@@ -1971,6 +2032,9 @@ function drawPeople(){
         const ico = p.task.type==='build'?'🔨':p.task.type==='wood'?'🪓':p.task.type==='stone'?'🔨':p.task.type==='water'?'🪣':'';
         if(ico){ctx.save();ctx.font=`${Math.max(10,12*camera.zoom)}px monospace`;
           ctx.fillText(ico,x+(p.dir*9*camera.zoom)+Math.sin(now*.02)*4*camera.zoom,y-s*.18+bob);ctx.restore();}
+      } else if(p.task.type==='deliver'&&p.task.phase==='carry'){
+        ctx.save();ctx.font=`${Math.max(10,12*camera.zoom)}px monospace`;ctx.textAlign='center';
+        ctx.fillText(p.task.extra.mat==='wood'?'🪵':'🪨',x,y-s*.62+bob);ctx.restore();
       } else if(p.task.phase === 'return'){
         const ico = p.task.type==='water'?'💧':p.task.type==='wood'?'🪵':p.task.type==='stone'?'🪨':'🔩';
         ctx.save();
@@ -2445,7 +2509,7 @@ canvas.addEventListener('pointerup',e=>{
         addFloatingText([buildCostWood?`-${buildCostWood}🪵`:'',buildCostStone?`-${buildCostStone}🪨`:'',buildCostMetal?`-${buildCostMetal}🔩`:''].filter(Boolean).join(' '), gx + buildW/2, gy, '#e56a6a');
         if(isUpgrade){
           if(upgradeTarget.construction){addNotification('⚠ Dort wird schon gebaut');draw();return}
-          startConstruction(upgradeTarget,true);
+          startConstruction(upgradeTarget,true,{wood:buildCostWood,stone:buildCostStone});
           addNotification(`🔨 Ausbau läuft: ${upgradeTarget.name} wird Stufe ${(upgradeTarget.level||1)+1}`);
           saveGame();draw();return;
         }
@@ -2472,7 +2536,7 @@ canvas.addEventListener('pointerup',e=>{
           occupancy:0, maxOcc: selectedBuildType==='entrance'?4:6, level:1
         };
         rooms.push(newRoom);
-        startConstruction(newRoom,false);
+        startConstruction(newRoom,false,{wood:buildCostWood,stone:buildCostStone});
         addNotification(`🔨 Baustelle: ${newRoom.name} wird komplett gebaut (Wände, Tür, Fackel inklusive)`);
 
         if(selectedBuildType === 'entrance'){
@@ -2935,7 +2999,7 @@ function moveToward(p,tx,ty,amount){
 }
 
 function stateText(s){
-  const map = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen', idle: '⏳ wartet' };
+  const map = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen', deliver: '📦 Material liefern', idle: '⏳ wartet' };
   return map[s] || s;
 }
 
@@ -2975,6 +3039,10 @@ function updatePeople(dt){
 
       const waitingRoom=rooms.find(r=>r.construction&&r.construction.waiting);
       if(waitingRoom){assignBuilder(waitingRoom);continue}
+      const needCarriers=rooms.find(r=>r.construction&&r.construction.materials&&
+        (r.construction.materials.wood.delivered+r.construction.materials.wood.reserved<r.construction.materials.wood.need||
+         r.construction.materials.stone.delivered+r.construction.materials.stone.reserved<r.construction.materials.stone.need));
+      if(needCarriers){assignCarriers(needCarriers);if(p.task)continue}
       if(p.idleTimer >= 8000 && !isNight){
         p.idleTimer = 0;
         const taskData = getRandomAutonomousTask(p);
@@ -2987,6 +3055,43 @@ function updatePeople(dt){
 
     const task = p.task;
     task.timeInPhase = (task.timeInPhase || 0) + dt;
+
+    if(task.type==='deliver'){
+      const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
+      const release=()=>{if(r&&r.construction&&r.construction.materials)
+        r.construction.materials[task.extra.mat].reserved=
+          Math.max(0,r.construction.materials[task.extra.mat].reserved-task.extra.amount)};
+      if(!r||!r.construction){release();p.task=null;p.state='idle';continue}
+      if(task.timeInPhase>20000){release();p.task=null;p.state='idle';p.idleTimer=0;assignCarriers(r);continue}
+      const moveTo=(tx,ty)=>{
+        if(!task.path||!task.path.length)task.path=findPath(p.x,p.y,tx,ty,false);
+        if(task.path&&task.path.length){
+          if(moveToward(p,task.path[0].x,task.path[0].y,dt*speed)){
+            task.path.shift();return task.path.length===0;
+          }
+          return false;
+        }
+        return Math.hypot(p.x-tx,p.y-ty)<.6;
+      };
+      if(task.phase==='fetch'){
+        if(moveTo(14.5,-0.8)){task.phase='pickup';task.progress=0;task.timeInPhase=0;task.path=null}
+      }else if(task.phase==='pickup'){
+        task.progress+=dt;
+        if(task.progress>=700){task.phase='carry';task.timeInPhase=0;task.path=null;
+          p.barkText='Material zur Baustelle! '+(task.extra.mat==='wood'?'🪵':'🪨');p.barkTimer=2500}
+      }else if(task.phase==='carry'){
+        if(moveTo(r.x+r.w/2,r.y+r.h-.5)){
+          const m=r.construction.materials[task.extra.mat];
+          m.delivered=Math.min(m.need,m.delivered+task.extra.amount);
+          m.reserved=Math.max(0,m.reserved-task.extra.amount);
+          addFloatingText(`+${task.extra.amount} ${task.extra.mat==='wood'?'🪵':'🪨'}`,r.x+r.w/2,r.y-.4,'#d8b878');
+          addParticle(r.x+r.w/2,r.y+r.h-.3,'#b89a6a',5);
+          p.task=null;p.state='idle';p.idleTimer=0;
+          assignCarriers(r);
+        }
+      }
+      continue;
+    }
 
     if((task.phase === 'go' || task.phase === 'return') && task.timeInPhase >= 12000){
       if(task.type==='build'){const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
@@ -3028,6 +3133,11 @@ function updatePeople(dt){
       const buildRoom=task.type==='build'?rooms.find(r=>r.id===(task.extra&&task.extra.roomId)):null;
       const duration = buildRoom&&buildRoom.construction?buildRoom.construction.duration:4000;
       if(buildRoom&&buildRoom.construction){
+        const allowed=duration*deliveredFraction(buildRoom);
+        if(task.progress>allowed){
+          task.progress=allowed;
+          if(!p.barkText&&Math.random()<dt*0.00006){p.barkText='Ich brauche noch Material! 📦';p.barkTimer=3500}
+        }
         buildRoom.construction.progress=Math.min(duration,task.progress);
         if(Math.random()<.3)addParticle(buildRoom.x+Math.random()*buildRoom.w,buildRoom.y+Math.random()*buildRoom.h,'#d8b878',1);
       }
@@ -3077,7 +3187,7 @@ function updatePeople(dt){
               addParticle(task.targetX, task.targetY, '#a0a0a0', 6);
               addNotification(`⛏ ${p.name} hat gegraben (+${gainedStone} Stein)`);
             }
-            updateQuests();
+            updateQuests();checkDepthGoals();
           }
         }
         if(task.type==='build'){
@@ -3241,7 +3351,7 @@ function saveGame(){
   try{localStorage.setItem('bunker-civilization-save',JSON.stringify({
     v:1,water,wood,stone,metal,food,day,clockMinutes,
     dug:[...dugTiles],walls:[...wallTiles],torches:[...torchTiles],lamps:[...lampTiles],doors:[...doorTiles],
-    rooms:rooms.map(r=>({...r,occupancy:0})),
+    rooms:rooms.map(r=>({...r,occupancy:0})),reachedDepths:[...reachedDepths],
     people:people.map(pp=>({id:pp.id,x:pp.x,y:pp.y,rested:pp.rested,dir:pp.dir}))
   }))}catch(e){}
 }
@@ -3253,6 +3363,9 @@ function loadGame(){
     dugTiles=new Set(s.dug);wallTiles=new Map(s.walls);torchTiles=new Set(s.torches);
     lampTiles=new Set(s.lamps);doorTiles=new Set(s.doors);
     if(Array.isArray(s.rooms)&&s.rooms.length)rooms=s.rooms;
+    reachedDepths=new Set(s.reachedDepths||[]);
+    for(const r of rooms)if(r.construction){r.construction.waiting=true;
+      if(r.construction.materials)for(const k of ['wood','stone'])r.construction.materials[k].reserved=0}
     for(const sp of s.people||[]){const pp=people.find(q=>q.id===sp.id);
       if(pp){pp.x=sp.x;pp.y=sp.y;pp.rested=sp.rested||0;pp.dir=sp.dir||1;pp.task=null;pp.state='idle'}}
     invalidateLight();
@@ -3263,6 +3376,7 @@ const hadSave=loadGame();
 resize();
 updateQuests();
 if(hadSave)addNotification('💾 Spielstand geladen');
+checkDepthGoals();
 setInterval(saveGame,5000);
 window.addEventListener('beforeunload',saveGame);
 requestAnimationFrame(loop);
