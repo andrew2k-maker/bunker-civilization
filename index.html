@@ -398,6 +398,10 @@ padding:9px 16px;border-radius:999px;background:#3d2f1f;color:#ffe9bb;border:1px
         🌱 Farm <span class="sub">3×3</span>
         <span class="cost">🪵 12 · 🪨 6</span>
       </button>
+      <button data-type="storage" data-w="3" data-h="3" data-wood="14" data-stone="8">
+        📦 Lager <span class="sub">3×3 · Träger 8 statt 5</span>
+        <span class="cost">🪵 14 · 🪨 8</span>
+      </button>
     </div>
     <div class="row">
       <button data-type="torch" data-w="1" data-h="1" data-wood="1" data-stone="0">
@@ -434,6 +438,10 @@ padding:9px 16px;border-radius:999px;background:#3d2f1f;color:#ffe9bb;border:1px
       </button>
       <button data-type="upgrade_bedroom" data-w="1" data-h="1" data-wood="10" data-stone="8">
         🛏 Schlafplatz ↑ <span class="sub">auf Raum tippen</span>
+        <span class="cost">🪵 10 · 🪨 8</span>
+      </button>
+      <button data-type="upgrade_storage" data-w="1" data-h="1" data-wood="10" data-stone="8">
+        📦 Lager ↑ <span class="sub">auf Lager tippen</span>
         <span class="cost">🪵 10 · 🪨 8</span>
       </button>
       <button data-type="upgrade_farm" data-w="1" data-h="1" data-wood="10" data-stone="6">
@@ -954,6 +962,8 @@ function updateHints(){
   if(hour>=19&&!rooms.some(r=>r.type==='bedroom'&&r.built!==false))
     hints.push(['night','🌙 Nacht kommt: Schlafplatz bauen hilft beim Erholen']);
   if(taskQueue.length>=3)hints.push(['queue','📋 Viele Aufgaben warten – Bewohner arbeiten sie der Reihe nach ab']);
+  if(!getStorageRoom()&&rooms.some(r=>r.type==='bedroom'&&r.built!==false))
+    hints.push(['storage','📦 Tipp: Ein Lager unter Tage spart Träger-Wege (8 statt 5 Stück)']);
   const el=document.getElementById('hintChip');
   const next=hints.find(h=>!dismissedHints.has(h[0]));
   if(next){el.textContent=next[1]+'  ✕';el.dataset.key=next[0];el.style.display='block'}
@@ -981,7 +991,7 @@ function finishRoom(r,builder){
   if(r.construction&&r.construction.pendingLevel){
     r.level=r.construction.pendingLevel;
     const names={hut:['Hütte','Haus','Kolonie-Hof'],entrance:['Eingang','Stollen','Tiefenstollen'],
-      bedroom:['Schlafplatz','Schlafraum','Wohnquartier'],farm:['Farm','Gewächshaus','Pilzgrotte']};
+      bedroom:['Schlafplatz','Schlafraum','Wohnquartier'],farm:['Farm','Gewächshaus','Pilzgrotte'],storage:['Lager','Großlager','Depot']};
     r.name=names[r.type][r.level-1];
   }
   r.construction=null; r.built=true;
@@ -989,13 +999,13 @@ function finishRoom(r,builder){
   for(let x=r.x;x<r.x+r.w;x++)for(let y=r.y;y<r.y+r.h;y++)
     if(!wallTiles.has(tileKey(x,y)))wallTiles.set(tileKey(x,y),'wood');
   doorTiles.add(tileKey(r.x+Math.floor(r.w/2),r.y+r.h-1));
-  if(r.type==='bedroom'||r.type==='farm')torchTiles.add(tileKey(r.x+Math.floor(r.w/2),r.y));
+  if(r.type==='bedroom'||r.type==='farm'||r.type==='storage')torchTiles.add(tileKey(r.x+Math.floor(r.w/2),r.y));
   invalidateLight();
   addParticle(r.x+r.w/2,r.y+r.h/2,'#e8c878',18);
   addFloatingText('✓ '+r.name,r.x+r.w/2,r.y-.3,'#8fe38f');
   playSound('success');
   addNotification(wasUpgrade?`⬆ ${r.name} – Stufe ${r.level} fertig!`:`🏗 ${r.name} fertig gebaut (Wände, Tür, Fackel inklusive)`);
-  if(builder){builder.barkText=r.name+' ist fertig! 🔨';builder.barkTimer=4000}
+  if(builder){builder.barkText=r.type==='storage'?'Lager fertig! Jetzt holen wir Material von hier 📦':r.name+' ist fertig! 🔨';builder.barkTimer=4500}
   updateQuests();saveGame();
 }
 function startConstruction(r,isUpgrade=false,costs=null){
@@ -1014,6 +1024,15 @@ function deliveredFraction(r){
   const need=m.wood.need+m.stone.need;
   return need?Math.min(1,(m.wood.delivered+m.stone.delivered)/need):1;
 }
+function getStorageRoom(){
+  return rooms.find(r=>r.type==='storage'&&r.built!==false&&!r.construction)||null;
+}
+function getStoragePoint(){
+  const s=getStorageRoom();
+  // Anfangs ist das Lager im Haupthaus an der Oberfläche
+  return s?{x:s.x+s.w/2,y:s.y+s.h-.5,room:s}:{x:14.5,y:-0.8,room:null};
+}
+function carrierCapacity(){const s=getStorageRoom();return s?8+2*((s.level||1)-1):5}
 function assignCarriers(r){
   if(!r.construction||!r.construction.materials)return;
   let assigned=people.filter(pp=>pp.task&&pp.task.type==='deliver'&&pp.task.extra&&pp.task.extra.roomId===r.id).length;
@@ -1023,9 +1042,10 @@ function assignCarriers(r){
       const idle=people.filter(pp=>!pp.task)
         .sort((a,b)=>Math.hypot(a.x-14.5,a.y+.8)-Math.hypot(b.x-14.5,b.y+.8))[0];
       if(!idle)return;
-      const amount=Math.min(5,m.need-m.delivered-m.reserved);
+      const amount=Math.min(carrierCapacity(),m.need-m.delivered-m.reserved);
       m.reserved+=amount;assigned++;
-      assignTask('deliver',14.5,-0.8,{roomId:r.id,mat,amount},idle);
+      const sp=getStoragePoint();
+      assignTask('deliver',sp.x,sp.y,{roomId:r.id,mat,amount},idle);
       idle.task.phase='fetch';
     }
   }
@@ -1830,6 +1850,8 @@ function room(r){
     fill='#4a3d37'; accent='#a99a82';
   } else if(r.type==='farm'){
     fill='#345342'; accent='#79b879';
+  } else if(r.type==='storage'){
+    fill='#4a3b28'; accent='#d8a85e';
   } else {
     fill='#3a302b'; accent='#b69b62';
   }
@@ -1916,12 +1938,32 @@ function room(r){
     }
   }
 
+  if(r.type==='storage'){
+    // Regale mit Kisten, Fässern und Materialstapeln je Vorrat
+    for(let shelf=0;shelf<2;shelf++){
+      const sy2=y+h*(.28+shelf*.34);
+      ctx.fillStyle='#6d5133';ctx.fillRect(x+4,sy2,w-8,3);
+      for(let i=0;i<4;i++){
+        const cxp=x+7+i*(w-14)/3;
+        ctx.fillStyle=['#8a6a42','#7a8288','#6d8a5a','#a85e4a'][(i+shelf)%4];
+        ctx.fillRect(cxp,sy2-h*.17,(w-20)/4,h*.17);
+        ctx.strokeStyle='rgba(0,0,0,.4)';ctx.strokeRect(cxp,sy2-h*.17,(w-20)/4,h*.17);
+      }
+    }
+    const pile=Math.min(6,Math.floor((wood+stone)/8));
+    for(let i=0;i<pile;i++){
+      ctx.fillStyle=i%2?'#8a9499':'#8a6a42';
+      ctx.beginPath();ctx.arc(x+w*.18+i*w*.13,y+h*.93,Math.max(2.5,w*.045),0,7);ctx.fill();
+    }
+    ctx.fillStyle='#ffe9bb';ctx.font=`bold ${Math.max(8,8.5*camera.zoom)}px monospace`;ctx.textAlign='center';
+    ctx.fillText('📦 LAGER',x+w/2,y+h*.16);
+  }
   ctx.save();
   ctx.shadowColor='#000a'; ctx.shadowBlur=4;
   ctx.fillStyle='#e0ddd0';
   ctx.font=`${Math.max(9,10*camera.zoom)}px monospace`;
   ctx.textAlign='center'; ctx.textBaseline='bottom';
-  const q=(r.type==='bedroom'||r.type==='farm')?roomQuality(r):null;
+  const q=(r.type==='bedroom'||r.type==='farm'||r.type==='storage')?roomQuality(r):null;
   ctx.fillText(r.name+((r.level||1)>1?' '+'★'.repeat(r.level-1):'')+(q?(q.valid?' ✓':' ⚠'):''), x+w/2, y-4);
   ctx.restore();
 }
@@ -1980,6 +2022,15 @@ function drawSurfaceProps(){
     ctx.strokeStyle='#39434d';ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(hx+s*.95,gy-s*.42,s*.22,s*.07,0,0,7);ctx.stroke();
     ctx.beginPath();ctx.ellipse(hx+s*.95,gy-s*.18,s*.22,s*.07,0,0,7);ctx.stroke();
+  }
+  if(!getStorageRoom()){
+    // Anfangs-Lager im Haupthaus: Stapel wachsen mit Vorrat
+    const px=sx(12.1), pileW=Math.min(5,Math.floor(wood/6)), pileS=Math.min(5,Math.floor(stone/6));
+    for(let i=0;i<pileW;i++){ctx.fillStyle='#8a6a42';ctx.beginPath();ctx.arc(px+i*s*.16,gy-s*.1,s*.09,0,7);ctx.fill();
+      ctx.strokeStyle='#5a4028';ctx.stroke()}
+    for(let i=0;i<pileS;i++){ctx.fillStyle='#8a9499';ctx.beginPath();ctx.arc(px+i*s*.16,gy-s*.3,s*.085,0,7);ctx.fill()}
+    if(camera.zoom>=.58){ctx.fillStyle='#e8e2d2';ctx.font=`${Math.max(8,8.5*camera.zoom)}px monospace`;ctx.textAlign='center';
+      ctx.fillText('📦 Lager (Haupthaus)',sx(14.5),gy-s*2.05)}
   }
   // Lagerfeuer mit Rauch und Funken
   const fx=sx(11.2);
@@ -2668,11 +2719,11 @@ canvas.addEventListener('pointerup',e=>{
         addParticle(gx + buildW/2, gy + buildH/2, '#b89a6a', 10);
         const newRoom={
           id:'room_'+Date.now(),
-          name: selectedBuildType==='entrance'?'Eingang':selectedBuildType==='bedroom'?'Schlafplatz':'Farm',
-          icon: selectedBuildType==='entrance'?'🚪':selectedBuildType==='bedroom'?'🛏':'🌱',
+          name: selectedBuildType==='entrance'?'Eingang':selectedBuildType==='bedroom'?'Schlafplatz':selectedBuildType==='storage'?'Lager':'Farm',
+          icon: selectedBuildType==='entrance'?'🚪':selectedBuildType==='bedroom'?'🛏':selectedBuildType==='storage'?'📦':'🌱',
           x:gx, y:gy, w:buildW, h:buildH,
           type:selectedBuildType,
-          desc: selectedBuildType==='entrance'?'Zugang in die Unterwelt':selectedBuildType==='bedroom'?'Betten und Erholung':'Pilze, Gemüse',
+          desc: selectedBuildType==='entrance'?'Zugang in die Unterwelt':selectedBuildType==='bedroom'?'Betten und Erholung':selectedBuildType==='storage'?'Material-Umschlagplatz, Träger nehmen 8 Stück':'Pilze, Gemüse',
           occupancy:0, maxOcc: selectedBuildType==='entrance'?4:6, level:1
         };
         rooms.push(newRoom);
@@ -3224,11 +3275,12 @@ function updatePeople(dt){
         return Math.hypot(p.x-tx,p.y-ty)<.6;
       };
       if(task.phase==='fetch'){
-        if(moveTo(14.5,-0.8)){task.phase='pickup';task.progress=0;task.timeInPhase=0;task.path=null}
+        const sp=getStoragePoint();
+        if(moveTo(sp.x,sp.y)){task.phase='pickup';task.progress=0;task.timeInPhase=0;task.path=null}
       }else if(task.phase==='pickup'){
         task.progress+=dt;
         if(task.progress>=700){task.phase='carry';task.timeInPhase=0;task.path=null;
-          p.barkText='Material zur Baustelle! '+(task.extra.mat==='wood'?'🪵':'🪨');p.barkTimer=2500}
+          p.barkText=(getStorageRoom()?'Aus dem Lager zur Baustelle! ':'Aus dem Haupthaus zur Baustelle! ')+(task.extra.mat==='wood'?'🪵':'🪨');p.barkTimer=2500}
       }else if(task.phase==='carry'){
         if(moveTo(r.x+r.w/2,r.y+r.h-.5)){
           const m=r.construction.materials[task.extra.mat];
