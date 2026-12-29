@@ -18,3 +18,5 @@ Schwesterprojekt: [bunkerbau](https://github.com/andrew2k-maker/bunkerbau) – r
 ## Für andere KIs
 
 Arbeitsregeln und bekannte Schwachstellen stehen in `AGENTS.md`.
+
+- Grafik-Upgrade: Fachwerk-Hütte mit Rauch, drei Baumtypen, Acker/Weg/Blumen, Untergrund-Texturen mit Kristallen/Fossilien, Brunnen mit Dach, Lagerfeuer, Sterne/Mondphase/Vögel, animierte Bewohner, Glühwürmchen, Holz-UI
