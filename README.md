@@ -8,6 +8,8 @@ Andrews Bunker-Koloniespiel in einer Datei (`index.html`, Canvas 2D, Deutsch).
 - Räume frei platzieren: Eingang 1×1, Schlafplatz und Farm je 3×3, nur auf gegrabenen Feldern
 - Ressourcen: Wasser, Holz, Stein, Metall, Nahrung (Farm produziert stündlich, Mitternacht wird gegessen)
 - Missionsanzeige führt durch die ersten Schritte
+- Echtes Lichtsystem: Untergrund ist dunkel, Fackeln/Lampen/Kopflampen leuchten mit Ausbreitung und Flackern
+- Rückwände (Holz/Stein), Türen und Raumqualität: Schlafplatz und Farm wirken nur richtig mit Licht + Tür + Wänden
 
 Spielen: GitHub Pages aktivieren (Settings → Pages → Branch `main`, Ordner `/`), dann läuft es unter `https://andrew2k-maker.github.io/bunker-civilization/`.
 

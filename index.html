@@ -349,7 +349,31 @@ footer .colony-status{display:none}
         <span class="cost">🪵 12 · 🪨 6</span>
       </button>
     </div>
-    <div class="note">Nur auf gegrabenen Feldern baubar</div>
+    <div class="row">
+      <button data-type="torch" data-w="1" data-h="1" data-wood="1" data-stone="0">
+        🔥 Fackel <span class="sub">Licht 1×1</span>
+        <span class="cost">🪵 1</span>
+      </button>
+      <button data-type="lamp" data-w="1" data-h="1" data-wood="0" data-stone="0" data-metal="1">
+        💡 Lampe <span class="sub">starkes Licht</span>
+        <span class="cost">🔩 1</span>
+      </button>
+      <button data-type="door" data-w="1" data-h="1" data-wood="2" data-stone="0">
+        🚪 Tür <span class="sub">1×1</span>
+        <span class="cost">🪵 2</span>
+      </button>
+    </div>
+    <div class="row">
+      <button data-type="woodwall" data-w="1" data-h="1" data-wood="1" data-stone="0">
+        🪵 Holzwand <span class="sub">Rückwand</span>
+        <span class="cost">🪵 1</span>
+      </button>
+      <button data-type="stonewall" data-w="1" data-h="1" data-wood="0" data-stone="1">
+        🧱 Steinwand <span class="sub">Rückwand, isoliert</span>
+        <span class="cost">🪨 1</span>
+      </button>
+    </div>
+    <div class="note">Räume brauchen Licht + Tür + Wände, sonst ⚠</div>
   </div>
 
   <div id="gameMenuModal">
@@ -385,6 +409,11 @@ let paused=false, selectedPerson=null;
 let selectedTile=null;
 let selectedObject=null;
 let dugTiles=new Set();
+let wallTiles=new Map();   // key -> 'wood' | 'stone' (gesetzte Rückwände)
+let torchTiles=new Set();  // Fackeln (Lichtquelle)
+let lampTiles=new Set();   // Lampen (starke Lichtquelle)
+let doorTiles=new Set();   // Türen
+const FIXTURE_TYPES=['torch','lamp','door','woodwall','stonewall'];
 let clockMinutes=360, day=1;
 
 let water=0, wood=0, stone=0, metal=0, food=4;
@@ -394,7 +423,7 @@ let buildMode=false;
 let demolishMode=false;
 let selectedBuildType=null;
 let buildW=0, buildH=0;
-let buildCostWood=0, buildCostStone=0;
+let buildCostWood=0, buildCostStone=0, buildCostMetal=0;
 
 const TILE=32;
 const MIN_Y=-9;
@@ -1015,6 +1044,162 @@ function lerpAvg(hex1, hex2, t){
   return rgba(lerpC(a, b, t), 1);
 }
 
+
+// ===== Lichtsystem (Verbesserung 1) + Rückwände/Raumqualität (Verbesserung 2) =====
+function tileKey(x,y){return x+','+y}
+function isSolidTile(x,y){
+  if(y<=0.5) return false;
+  if(dugTiles.has(tileKey(x,y))) return false;
+  for(const r of rooms){ if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h) return false; }
+  return true;
+}
+function lightLevelAt(wxPos,wyPos){
+  const hour=(clockMinutes/60)%24;
+  let best=0;
+  if(wyPos<=0.5) best=Math.max(best,.18+.82*dayAmount(hour));
+  best=Math.max(best,(.55*dayAmount(hour)) - Math.hypot(wxPos-14,wyPos-1)*.18); // Tageslicht durch Eingang
+  for(const k of torchTiles){const [x,y]=k.split(',').map(Number);best=Math.max(best,1-Math.hypot(wxPos-x,wyPos-y)*.17)}
+  for(const k of lampTiles){const [x,y]=k.split(',').map(Number);best=Math.max(best,1.15-Math.hypot(wxPos-x,wyPos-y)*.12)}
+  for(const pp of people){best=Math.max(best,.72-Math.hypot(wxPos-pp.x,wyPos-pp.y)*.24)} // Kopflampe
+  best=Math.max(best,.8-Math.hypot(wxPos-well.x,wyPos-well.y)*.2);
+  return Math.max(0,Math.min(1,best));
+}
+function computeLightMap(){
+  const hour=(clockMinutes/60)%24, day=dayAmount(hour), now=performance.now();
+  const left=Math.max(WORLD_MIN_X,Math.floor(camera.x-W/(2*TILE*camera.zoom))-8);
+  const right=Math.min(WORLD_MAX_X,Math.ceil(camera.x+W/(2*TILE*camera.zoom))+8);
+  const top=MIN_Y, bottom=MAX_Y;
+  const map=new Map(), queue=[];
+  function seed(x,y,level){
+    if(x<left||x>right||y<top||y>bottom||level<=0) return;
+    const k=tileKey(x,y);
+    if((map.get(k)||0)<level){map.set(k,level);queue.push([x,y,level])}
+  }
+  for(let x=left;x<=right;x++) seed(x,0,.16+.84*day);           // Tageslicht Oberfläche
+  seed(14,1,.6*day);                                            // Lichtschacht Eingang
+  for(const k of torchTiles){const [x,y]=k.split(',').map(Number);seed(x,y,.96+.06*Math.sin(now*.012+x*7+y*3))}
+  for(const k of lampTiles){const [x,y]=k.split(',').map(Number);seed(x,y,1.12)}
+  for(const pp of people) seed(Math.round(pp.x),Math.round(pp.y),.7);
+  seed(Math.round(well.x),Math.round(well.y),.8);
+  seed(14,-1,.35+.45*nightAmount(hour));                        // Hüttenfenster
+  for(let qi=0;qi<queue.length;qi++){
+    const [x,y,level]=queue[qi];
+    if(level<=(map.get(tileKey(x,y))||0)-.001) continue;
+    for(const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){
+      if(nx<left||nx>right||ny<top||ny>bottom) continue;
+      const cost=isSolidTile(nx,ny)?.42:.15;                    // Fels schluckt Licht
+      const nl=level-cost;
+      if(nl>.02&&(map.get(tileKey(nx,ny))||0)<nl-.01){map.set(tileKey(nx,ny),nl);queue.push([nx,ny,nl])}
+    }
+  }
+  return {map,left,right,top,bottom};
+}
+function drawLighting(){
+  const {map,left,right,top,bottom}=computeLightMap();
+  const sz=TILE*camera.zoom, hour=(clockMinutes/60)%24, night=nightAmount(hour);
+  for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++){
+    const px=sx(x),py=sy(y);
+    if(px+sz<0||px>W||py+sz<0||py>H)continue;
+    const light=Math.min(1,map.get(tileKey(x,y))||0);
+    let alpha;
+    if(y>=1) alpha=.94*(1-light);                              // Untergrund: echte Dunkelheit
+    else alpha=.5*night*(1-light);                             // Oberfläche: Nacht
+    if(alpha>.015){ctx.fillStyle=`rgba(2,4,10,${alpha.toFixed(3)})`;ctx.fillRect(Math.floor(px),Math.floor(py),Math.ceil(sz+1),Math.ceil(sz+1))}
+  }
+  const now=performance.now();                                  // warmer Schein um Quellen
+  for(const k of torchTiles){const [x,y]=k.split(',').map(Number);lantern(sx(x+.5),sy(y+.45),sz*2.6,[255,176,92],now)}
+  for(const k of lampTiles){const [x,y]=k.split(',').map(Number);lantern(sx(x+.5),sy(y+.4),sz*3.4,[255,224,160],now)}
+}
+function roomQuality(r){
+  if(r.type==='hut'||r.type==='entrance') return {valid:true,score:100,light:true,door:true,walls:1,missing:[]};
+  let wallScore=0,tiles=0,hasLight=false,hasDoor=false;
+  for(let x=r.x;x<r.x+r.w;x++)for(let y=r.y;y<r.y+r.h;y++){
+    tiles++;
+    const w=wallTiles.get(tileKey(x,y));
+    wallScore+=w==='stone'?1:w==='wood'?.8:.45;                 // natürliche Felswand zählt halb
+    if(torchTiles.has(tileKey(x,y))||lampTiles.has(tileKey(x,y)))hasLight=true;
+    if(doorTiles.has(tileKey(x,y)))hasDoor=true;
+  }
+  for(let x=r.x-1;x<=r.x+r.w;x++)for(const y of [r.y-1,r.y+r.h]){
+    if(doorTiles.has(tileKey(x,y)))hasDoor=true;
+    if(torchTiles.has(tileKey(x,y))||lampTiles.has(tileKey(x,y)))hasLight=true;
+  }
+  for(let y=r.y;y<r.y+r.h;y++)for(const x of [r.x-1,r.x+r.w]){
+    if(doorTiles.has(tileKey(x,y)))hasDoor=true;
+    if(torchTiles.has(tileKey(x,y))||lampTiles.has(tileKey(x,y)))hasLight=true;
+  }
+  if(!hasLight&&lightLevelAt(r.x+r.w/2,r.y+r.h/2)>.35)hasLight=true;
+  const walls=tiles?wallScore/tiles:0;
+  const score=Math.round((hasLight?40:0)+(hasDoor?30:0)+walls*30);
+  const missing=[];
+  if(!hasLight)missing.push('Licht');
+  if(!hasDoor)missing.push('Tür');
+  if(walls<.6)missing.push('Wände');
+  return {valid:hasLight&&hasDoor&&walls>=.45,score,light:hasLight,door:hasDoor,walls,missing};
+}
+function drawWallsAndFixtures(){
+  const sz=TILE*camera.zoom, now=performance.now();
+  const left=Math.max(WORLD_MIN_X,Math.floor(camera.x-W/(2*TILE*camera.zoom))-2);
+  const right=Math.min(WORLD_MAX_X,Math.ceil(camera.x+W/(2*TILE*camera.zoom))+2);
+  for(let x=left;x<=right;x++)for(let y=1;y<=MAX_Y;y++){
+    const key=tileKey(x,y);
+    if(!dugTiles.has(key))continue;
+    const px=sx(x),py=sy(y);
+    if(px+sz<0||px>W||py+sz<0||py>H)continue;
+    const wall=wallTiles.get(key);
+    if(wall==='wood'){
+      ctx.fillStyle='#6d5133';ctx.fillRect(px,py,sz,sz);
+      ctx.fillStyle='#7d5f3c';for(let i=0;i<3;i++)ctx.fillRect(px,py+sz*(.12+i*.34),sz,sz*.2);
+      ctx.strokeStyle='rgba(30,20,10,.55)';ctx.lineWidth=1;
+      for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(px,py+sz*i/3);ctx.lineTo(px+sz,py+sz*i/3);ctx.stroke()}
+    }else if(wall==='stone'){
+      ctx.fillStyle='#565e63';ctx.fillRect(px,py,sz,sz);
+      ctx.strokeStyle='rgba(18,22,25,.65)';ctx.lineWidth=1;
+      for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(px,py+sz*i/4);ctx.lineTo(px+sz,py+sz*i/4);ctx.stroke()}
+      for(let row=0;row<4;row++)for(let i=0;i<2;i++){
+        const bx=px+sz*((i+(row%2?.5:0))/2);
+        ctx.beginPath();ctx.moveTo(bx,py+sz*row/4);ctx.lineTo(bx,py+sz*(row+1)/4);ctx.stroke();
+      }
+    }else{
+      ctx.fillStyle='#33291f';ctx.fillRect(px,py,sz,sz);        // natürliche Felswand
+      ctx.fillStyle='rgba(0,0,0,.35)';
+      for(let i=0;i<7;i++)ctx.fillRect(px+hash(x*7+i,y*3)*sz*.9,py+hash(i,x+y)*sz*.9,2.4,2);
+      ctx.fillStyle='rgba(255,235,200,.07)';
+      for(let i=0;i<4;i++)ctx.fillRect(px+hash(x+i*3,y*7)*sz*.9,py+hash(i*5,x)*sz*.9,2,1.6);
+    }
+    if(doorTiles.has(key)){
+      ctx.fillStyle='#4a3728';ctx.fillRect(px+sz*.18,py+sz*.08,sz*.64,sz*.92);
+      ctx.strokeStyle='#b89a6a';ctx.lineWidth=Math.max(1,sz*.045);
+      ctx.strokeRect(px+sz*.18,py+sz*.08,sz*.64,sz*.92);
+      ctx.beginPath();ctx.moveTo(px+sz*.5,py+sz*.08);ctx.lineTo(px+sz*.5,py+sz);ctx.stroke();
+      ctx.fillStyle='#e8c878';ctx.beginPath();ctx.arc(px+sz*.68,py+sz*.55,Math.max(1.6,sz*.05),0,7);ctx.fill();
+    }
+    if(torchTiles.has(key)){
+      const fx=px+sz*.5, fy=py+sz*.42, fl=Math.sin(now*.02+x*9+y*5)*sz*.03;
+      ctx.strokeStyle='#5a3d24';ctx.lineWidth=Math.max(2,sz*.09);
+      ctx.beginPath();ctx.moveTo(fx,py+sz*.92);ctx.lineTo(fx,fy+sz*.12);ctx.stroke();
+      ctx.fillStyle='#ff9a3c';ctx.beginPath();ctx.ellipse(fx+fl,fy,sz*.13,sz*.24,0,0,7);ctx.fill();
+      ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.ellipse(fx+fl,fy+sz*.05,sz*.07,sz*.14,0,0,7);ctx.fill();
+    }
+    if(lampTiles.has(key)){
+      const fx=px+sz*.5;
+      ctx.strokeStyle='#39434d';ctx.lineWidth=Math.max(1.4,sz*.05);
+      ctx.beginPath();ctx.moveTo(fx,py);ctx.lineTo(fx,py+sz*.3);ctx.stroke();
+      ctx.fillStyle='#2c3440';ctx.beginPath();ctx.moveTo(fx-sz*.2,py+sz*.44);ctx.lineTo(fx+sz*.2,py+sz*.44);ctx.lineTo(fx+sz*.09,py+sz*.28);ctx.lineTo(fx-sz*.09,py+sz*.28);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(fx,py+sz*.5,sz*.11,0,7);ctx.fill();
+    }
+  }
+  // Fackeln/Lampen an der Oberfläche
+  for(const set of [torchTiles,lampTiles])for(const k of set){
+    const [x,y]=k.split(',').map(Number);
+    if(y>=1)continue;
+    const px=sx(x),py=sy(y);
+    if(px+sz<0||px>W||py+sz<0||py>H)continue;
+    ctx.font=`${Math.max(12,sz*.7)}px monospace`;ctx.textAlign='center';
+    ctx.fillText(set===torchTiles?'🔥':'💡',px+sz/2,py+sz*.85);
+  }
+}
+
 function drawGround(){
   const top=MIN_Y, bottom=MAX_Y;
   const left=Math.floor(camera.x-W/(2*TILE*camera.zoom))-3;
@@ -1092,7 +1277,7 @@ function drawGround(){
       if(!dugTiles.has(key)) continue;
       const px=sx(x), py=sy(y), sz=TILE*camera.zoom;
       if(px+sz<0||px>W||py+sz<0||py>H)continue;
-      ctx.fillStyle='rgba(0,0,0,0.52)';
+      ctx.fillStyle='rgba(0,0,0,0.18)';
       ctx.fillRect(Math.floor(px), Math.floor(py), Math.ceil(sz+1), Math.ceil(sz+1));
       ctx.strokeStyle='rgba(0,0,0,0.65)';
       ctx.lineWidth=1;
@@ -1237,7 +1422,8 @@ function room(r){
   ctx.fillStyle='#e0ddd0';
   ctx.font=`${Math.max(9,10*camera.zoom)}px monospace`;
   ctx.textAlign='center'; ctx.textBaseline='bottom';
-  ctx.fillText(r.name, x+w/2, y-4);
+  const q=(r.type==='bedroom'||r.type==='farm')?roomQuality(r):null;
+  ctx.fillText(r.name+(q?(q.valid?' ✓':' ⚠'):''), x+w/2, y-4);
   ctx.restore();
 }
 
@@ -1574,7 +1760,7 @@ function drawUndergroundAtmosphere(){
     const g = ctx.createLinearGradient(0, surfaceY, 0, H);
     g.addColorStop(0, 'rgba(0, 0, 0, 0.05)');
     g.addColorStop(0.5, 'rgba(0, 0, 0, 0.25)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
     ctx.fillStyle = g;
     ctx.fillRect(0, surfaceY, W, H - surfaceY);
     ctx.restore();
@@ -1636,7 +1822,8 @@ function updateSelectionUI(){
     const isDug = dugTiles.has(key);
     const isSurface = selectedTile.y <= 0.5;
     tileInfo.style.display = 'flex';
-    tileInfo.querySelector('.coords').textContent = `Feld (${selectedTile.x}, ${selectedTile.y})`;
+    const wallName=wallTiles.get(key)==='wood'?'Holzwand':wallTiles.get(key)==='stone'?'Steinwand':isDug?'Felswand':'—';
+    tileInfo.querySelector('.coords').textContent = `Feld (${selectedTile.x}, ${selectedTile.y}) · 💡${Math.round(lightLevelAt(selectedTile.x,selectedTile.y)*100)}% · ${wallName}`;
     
     if(isSurface){
       digBtn.textContent = '⛔ Oberfläche';
@@ -1676,11 +1863,13 @@ function draw(){
   
   drawSky();
   drawGround();
+  drawWallsAndFixtures();
   drawRooms();
   drawWell();
   drawTrees();
   drawRocks();
   drawPeople();
+  drawLighting();
   drawUndergroundAtmosphere();
   drawDialogues();
   drawParticles();
@@ -1752,7 +1941,8 @@ canvas.addEventListener('pointermove',e=>{
     roomTooltip.style.display='block';
     roomTooltip.style.left=(pos.px+12)+'px';
     roomTooltip.style.top=(pos.py+12)+'px';
-    roomTooltip.textContent=`${r.name} (${r.occupancy}/${r.maxOcc})`;
+    const q=roomQuality(r);
+    roomTooltip.textContent=`${r.name} (${r.occupancy}/${r.maxOcc}) · Qualität ${q.score}%`+(q.missing.length?` · fehlt: ${q.missing.join(', ')}`:' ✓');
   } else {
     roomTooltip.style.display='none';
   }
@@ -1772,8 +1962,11 @@ canvas.addEventListener('pointerup',e=>{
     const gx=Math.floor(worldX);
     const gy=Math.floor(worldY);
     if(gx>=WORLD_MIN_X && gx+buildW<=WORLD_MAX_X && gy>=MIN_Y && gy+buildH<=MAX_Y){
+      const isFixture=FIXTURE_TYPES.includes(selectedBuildType);
       let allDug = true;
-      if(selectedBuildType==='entrance' && gy===1){
+      if(isFixture && (selectedBuildType==='torch'||selectedBuildType==='lamp') && gy<=0){
+        allDug = true;
+      } else if(selectedBuildType==='entrance' && gy===1){
         allDug = true;
       } else {
         for(let x=gx;x<gx+buildW;x++){
@@ -1785,16 +1978,34 @@ canvas.addEventListener('pointerup',e=>{
         }
       }
       let collides=false;
-      for(const r of rooms){
+      if(isFixture){
+        const key=gx+','+gy;
+        collides=(selectedBuildType==='torch'&&torchTiles.has(key))||(selectedBuildType==='lamp'&&lampTiles.has(key))||
+          (selectedBuildType==='door'&&doorTiles.has(key))||((selectedBuildType==='woodwall'||selectedBuildType==='stonewall')&&wallTiles.has(key));
+      }
+      for(const r of isFixture?[]:rooms){
         if(gx < r.x + r.w && gx + buildW > r.x && gy < r.y + r.h && gy + buildH > r.y){
           collides=true; break;
         }
       }
-      const enoughResources = wood >= buildCostWood && stone >= buildCostStone;
+      const enoughResources = wood >= buildCostWood && stone >= buildCostStone && metal >= buildCostMetal;
       if(!collides && allDug && enoughResources){
         wood -= buildCostWood;
         stone -= buildCostStone;
-        addFloatingText(`-${buildCostWood}🪵 -${buildCostStone}🪨`, gx + buildW/2, gy, '#e56a6a');
+        metal -= buildCostMetal;
+        addFloatingText([buildCostWood?`-${buildCostWood}🪵`:'',buildCostStone?`-${buildCostStone}🪨`:'',buildCostMetal?`-${buildCostMetal}🔩`:''].filter(Boolean).join(' '), gx + buildW/2, gy, '#e56a6a');
+        if(isFixture){
+          const key=gx+','+gy;
+          const names={torch:'🔥 Fackel',lamp:'💡 Lampe',door:'🚪 Tür',woodwall:'🪵 Holzwand',stonewall:'🧱 Steinwand'};
+          if(selectedBuildType==='torch')torchTiles.add(key);
+          else if(selectedBuildType==='lamp')lampTiles.add(key);
+          else if(selectedBuildType==='door')doorTiles.add(key);
+          else wallTiles.set(key,selectedBuildType==='woodwall'?'wood':'stone');
+          addNotification(names[selectedBuildType]+' gesetzt');
+          updateQuests();
+          draw();
+          return;
+        }
         addParticle(gx + buildW/2, gy + buildH/2, '#b89a6a', 10);
         const newRoom={
           id:'room_'+Date.now(),
@@ -1807,6 +2018,10 @@ canvas.addEventListener('pointerup',e=>{
         };
         rooms.push(newRoom);
         addNotification(`🏗 ${newRoom.name} gebaut!`);
+        if(newRoom.type==='bedroom'||newRoom.type==='farm'){
+          const q=roomQuality(newRoom);
+          if(!q.valid)addNotification(`⚠ ${newRoom.name} braucht noch: ${q.missing.join(', ')} (Baumenü)`);
+        }
 
         if(selectedBuildType === 'entrance'){
           // Vorherige Barks löschen und saubere Sequenz starten
@@ -1827,7 +2042,7 @@ canvas.addEventListener('pointerup',e=>{
         let msg = '';
         if(collides) msg = 'Kollision mit Raum';
         else if(!allDug) msg = 'Nicht alle Felder gegraben';
-        else if(!enoughResources) msg = `Fehlende Rohstoffe (${buildCostWood}🪵, ${buildCostStone}🪨 nötig)`;
+        else if(!enoughResources) msg = `Fehlende Rohstoffe (${buildCostWood}🪵, ${buildCostStone}🪨, ${buildCostMetal}🔩 nötig)`;
         addNotification('⚠️ '+msg);
       }
     } else {
@@ -1914,6 +2129,17 @@ canvas.addEventListener('pointerup',e=>{
       addNotification('🌳 Baum ausgewählt');
       draw();
       return;
+    }
+
+    // 4b. Einrichtungen abreißen (Fackel/Lampe/Tür/Wand)
+    if(demolishMode){
+      const gx2=Math.floor(worldX), gy2=Math.floor(worldY), key2=gx2+','+gy2;
+      let removed=null;
+      if(torchTiles.delete(key2)){removed='🔥 Fackel';wood+=1}
+      else if(lampTiles.delete(key2)){removed='💡 Lampe';metal+=1}
+      else if(doorTiles.delete(key2)){removed='🚪 Tür';wood+=1}
+      else if(wallTiles.has(key2)){removed=wallTiles.get(key2)==='wood'?'🪵 Holzwand':'🧱 Steinwand';if(wallTiles.get(key2)==='wood')wood+=1;else stone+=1;wallTiles.delete(key2)}
+      if(removed){addNotification('🗑️ '+removed+' entfernt');draw();return}
     }
 
     // 5. Räume
@@ -2061,9 +2287,10 @@ function openBuildMenu(){
   document.querySelectorAll('#buildMenu .row button').forEach(btn=>{
     const woodReq = parseInt(btn.dataset.wood);
     const stoneReq = parseInt(btn.dataset.stone);
+    const metalReq = parseInt(btn.dataset.metal||'0');
     const costSpan = btn.querySelector('.cost');
     if(costSpan){
-      const affordable = wood >= woodReq && stone >= stoneReq;
+      const affordable = wood >= woodReq && stone >= stoneReq && metal >= metalReq;
       costSpan.style.color = affordable ? '#79b879' : '#e56a6a';
     }
   });
@@ -2082,11 +2309,13 @@ document.querySelectorAll('#buildMenu .row button').forEach(btn=>{
     const h=parseInt(btn.dataset.h);
     const woodReq=parseInt(btn.dataset.wood);
     const stoneReq=parseInt(btn.dataset.stone);
+    const metalReq=parseInt(btn.dataset.metal||'0');
     selectedBuildType=type;
     buildW=w;
     buildH=h;
     buildCostWood=woodReq;
     buildCostStone=stoneReq;
+    buildCostMetal=metalReq;
     buildMode=true;
     closeBuildMenu();
     addNotification(`🏗 Baumodus: ${btn.textContent.trim()} (${w}×${h})`);
@@ -2208,7 +2437,7 @@ document.getElementById('reset').onclick=()=>{
   dialogueTimer = 0;
   camera.x=14.5; camera.y=2.5; camera.targetX=14.5; camera.targetY=2.5; camera.zoom=0.75;
   selectedPerson=null; selectedTile=null; selectedObject=null;
-  dugTiles.clear();
+  dugTiles.clear(); wallTiles.clear(); torchTiles.clear(); lampTiles.clear(); doorTiles.clear();
   rooms.length=0;
   rooms.push({id:'hut_start', name:'Hütte', icon:'⌂', x:13, y:-1.8, w:3, h:2, type:'hut', desc:'Startpunkt an der Oberfläche', occupancy:0, maxOcc:6});
   setDockMode('select');
@@ -2262,9 +2491,10 @@ function updatePeople(dt){
   const isNight = hour >= 22 || hour < 5;
 
   for(const p of people){
-    const inBedroom = rooms.some(r => r.type === 'bedroom' && p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h);
-    if(inBedroom){
-      p.rested = Math.min(60000, p.rested + dt * 2);
+    const bedRoom = rooms.find(r => r.type === 'bedroom' && p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h);
+    if(bedRoom){
+      const q=roomQuality(bedRoom);
+      p.rested = Math.min(60000, p.rested + dt * 2 * (q.valid ? .7+q.walls*.6 : .35));
     } else {
       p.rested = Math.max(0, p.rested - dt);
     }
@@ -2277,6 +2507,10 @@ function updatePeople(dt){
     let speedPenalty = 1.0;
     if(food === 0) speedPenalty *= 0.55;
     if(water === 0) speedPenalty *= 0.6;
+    if(p.y > 1 && lightLevelAt(p.x,p.y) < .22){
+      speedPenalty *= 0.72;
+      if(!p.barkText && Math.random() < dt*0.00004){p.barkText='Zu dunkel hier unten... wir brauchen Licht 🔥';p.barkTimer=4500}
+    }
     const restedBoost = (p.rested > 0) ? 1.5 : 1.0;
 
     const baseSpeed = 0.0012;
@@ -2462,7 +2696,9 @@ function loop(now){
     const curHour = Math.floor(clockMinutes / 60);
     if(curHour !== lastFarmHour){
       lastFarmHour = curHour;
-      const farmCount = rooms.filter(r => r.type === 'farm').length;
+      const farmCount = rooms.filter(r => r.type === 'farm' && roomQuality(r).light).length;
+      const darkFarms = rooms.filter(r => r.type === 'farm' && !roomQuality(r).light).length;
+      if(darkFarms > 0) addNotification('🌱 Farm ohne Licht produziert nichts – Fackel oder Lampe setzen!');
       if(farmCount > 0){
         const produced = farmCount * 2;
         food = Math.min(99, food + produced);
