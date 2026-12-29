@@ -346,6 +346,26 @@ transform:translate(-50%,-50%);transition:transform .12s}
 #ringBuild{left:58px;top:0;border:2px solid var(--important)}
 #ringInfo{left:-58px;top:0;border:2px solid var(--plan)}
 #ringClose{left:0;top:58px;border:2px solid #8a7a5a;width:42px;height:42px;font-size:16px}
+
+.build-preview{display:none;gap:2px;padding:2px;border:3px solid #8fe38f;border-radius:8px;
+background:rgba(20,30,20,.35);box-shadow:0 0 0 2px #0008,0 8px 24px #000a}
+.build-preview.invalid{border-color:#e56a6a}
+.build-preview .cell{display:flex;align-items:center;justify-content:center;border-radius:4px;
+font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
+.build-preview .cell.ok{background:rgba(80,200,90,.55)}
+.build-preview .cell.bad{background:rgba(220,70,60,.65)}
+#buildBar{position:absolute;z-index:36;left:50%;transform:translateX(-50%);bottom:104px;
+width:min(440px,94vw);display:none;padding:10px 12px;border-radius:14px;color:#f2ead8;
+background:linear-gradient(180deg,rgba(43,33,24,.97),rgba(23,18,8,.97));
+border:1px solid #e8c878;box-shadow:0 12px 36px #000c;text-align:center}
+#buildReason{font-size:13.5px;line-height:1.4;margin-bottom:8px}
+#buildBar .bbBtns{display:flex;gap:9px}
+#buildBar button{flex:1;min-height:48px;border-radius:11px;font-size:15px;font-weight:700;cursor:pointer}
+#buildCancel{background:#3a2c1c;color:#e8dcc2;border:1px solid #8a6a3f}
+#buildConfirm{background:linear-gradient(180deg,#5a7a3a,#3d5a26);color:#fff;border:1px solid #8fe38f}
+#buildConfirm:disabled{opacity:.4}
+#actionRing.shake{animation:ringShake .3s}
+@keyframes ringShake{25%{margin-left:-6px}75%{margin-left:6px}}
 </style>
 </head>
 <body>
@@ -404,6 +424,13 @@ transform:translate(-50%,-50%);transition:transform .12s}
   </div>
 
   <div class="build-preview" id="buildPreview"></div>
+  <div id="buildBar">
+    <div id="buildReason"></div>
+    <div class="bbBtns">
+      <button id="buildCancel">✕ Abbrechen</button>
+      <button id="buildConfirm">✓ Hier bauen</button>
+    </div>
+  </div>
   <div id="actionRing">
     <button id="ringDig" title="Graben">⛏</button>
     <button id="ringBuild" title="Bauen">🏗</button>
@@ -909,14 +936,8 @@ function findPath(startX, startY, targetX, targetY, isDigTask=false){
           walkable = true;
         } else if(dugTiles.has(key)){
           walkable = true;
-        } else {
-          for(const r of rooms){
-            if(n.x >= r.x && n.x < r.x + r.w && n.y >= r.y && n.y < r.y + r.h){
-              walkable = true;
-              break;
-            }
-          }
         }
+        // Räume über nicht gegrabenen Feldern sind NICHT begehbar
       }
 
       if(walkable){
@@ -933,7 +954,22 @@ function findPath(startX, startY, targetX, targetY, isDigTask=false){
   if(foundPath && foundPath.length > 0){
     return foundPath;
   }
-  return [{x: targetX, y: targetY}];
+  return null; // kein Weg: niemals direkt durch Fels laufen
+}
+function isWalkableTile(x,y){
+  if(y<=0.5)return true;
+  if(y===1)return x===14;
+  return dugTiles.has(x+','+y);
+}
+function nearestWalkable(x,y){
+  let best=null,bd=1e9;
+  for(let dy=-6;dy<=6;dy++)for(let dx=-8;dx<=8;dx++){
+    const nx=Math.round(x)+dx,ny=Math.round(y)+dy;
+    if(!isWalkableTile(nx,ny))continue;
+    const d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best={x:nx+.5,y:ny<=0.5?-0.8:ny+.5}}
+  }
+  return best||{x:14.5,y:-0.8};
 }
 
 
@@ -2603,10 +2639,77 @@ function drawSelection(){
 }
 
 
+
+let pendingBuild=null, buildConfirmed=false;
+function placementCheck(gx,gy){
+  const cells=[];let notDug=0,occupied=0,surface=0;
+  const isFixture=FIXTURE_TYPES.includes(selectedBuildType);
+  const isUpgrade=selectedBuildType&&selectedBuildType.startsWith('upgrade_');
+  for(let y=gy;y<gy+buildH;y++)for(let x=gx;x<gx+buildW;x++){
+    let ok=true,why='';
+    if(isUpgrade){
+      ok=rooms.some(r=>r.type===selectedBuildType.slice(8)&&x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h&&(r.level||1)<3);
+      if(!ok){occupied++;why='kein passendes Gebäude'}
+    }else if(isFixture){
+      const key=x+','+y;
+      const taken=(selectedBuildType==='torch'&&torchTiles.has(key))||(selectedBuildType==='lamp'&&lampTiles.has(key))||
+        (selectedBuildType==='door'&&doorTiles.has(key))||((selectedBuildType==='woodwall'||selectedBuildType==='stonewall')&&wallTiles.has(key));
+      if(taken){ok=false;occupied++;why='schon belegt'}
+      else if(y<=0.5&&!(selectedBuildType==='torch'||selectedBuildType==='lamp')){ok=false;surface++;why='Oberfläche'}
+      else if(y>0.5&&!dugTiles.has(key)){ok=false;notDug++;why='nicht ausgegraben'}
+    }else{
+      if(selectedBuildType==='entrance'&&gy===1&&x===14){ok=true}
+      else if(y<=0.5){ok=false;surface++;why='Oberfläche'}
+      else if(!dugTiles.has(x+','+y)){ok=false;notDug++;why='nicht ausgegraben'}
+      else if(rooms.some(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)){ok=false;occupied++;why='Raum steht schon hier'}
+    }
+    cells.push({x,y,ok,why});
+  }
+  const afford=wood>=buildCostWood&&stone>=buildCostStone&&metal>=buildCostMetal;
+  const valid=cells.every(c=>c.ok)&&afford;
+  const names={entrance:'🚪 Eingang',bedroom:'🛏 Schlafplatz',farm:'🌱 Farm',storage:'📦 Lager',
+    torch:'🔥 Fackel',lamp:'💡 Lampe',door:'🚪 Tür',woodwall:'🪵 Holzwand',stonewall:'🧱 Steinwand'};
+  const name=names[selectedBuildType]||'⬆ Ausbau';
+  let reason;
+  if(valid)reason=`✅ <b>${name}</b> passt hierher (${buildW}×${buildH}). Tippe „Hier bauen“.`;
+  else{
+    const parts=[];
+    if(notDug)parts.push(`${notDug} Feld(er) <b>nicht ausgegraben</b> ⛏`);
+    if(occupied)parts.push(`${occupied} Feld(er) <b>belegt</b>`);
+    if(surface)parts.push(`<b>Oberfläche</b> geht nicht`);
+    if(!afford)parts.push(`Material fehlt (${buildCostWood}🪵 ${buildCostStone}🪨${buildCostMetal?' '+buildCostMetal+'🔩':''})`);
+    reason=`❌ ${name} geht hier nicht: `+parts.join(' · ')+'.<br>Tippe auf eine andere Stelle.';
+  }
+  return {cells,valid,reason};
+}
+function showBuildPreview(gx,gy){
+  const chk=placementCheck(gx,gy);
+  const s=TILE*camera.zoom;
+  buildPreview.style.display='grid';
+  buildPreview.style.gridTemplateColumns=`repeat(${buildW},1fr)`;
+  buildPreview.style.width=(buildW*s)+'px';
+  buildPreview.style.height=(buildH*s)+'px';
+  buildPreview.style.left=sx(gx)+'px';
+  buildPreview.style.top=sy(gy)+'px';
+  buildPreview.classList.toggle('invalid',!chk.valid);
+  buildPreview.innerHTML=chk.cells.map(c=>
+    `<div class="cell ${c.ok?'ok':'bad'}" style="font-size:${Math.max(11,s*.45)}px">${c.ok?'✓':'✕'}</div>`).join('');
+  const bar=document.getElementById('buildBar');
+  bar.style.display='block';
+  document.getElementById('buildReason').innerHTML=chk.reason;
+  document.getElementById('buildConfirm').disabled=!chk.valid;
+  pendingBuild={gx,gy,valid:chk.valid};
+  return chk;
+}
+function hideBuildUI(){
+  buildPreview.style.display='none';
+  document.getElementById('buildBar').style.display='none';
+  pendingBuild=null;
+}
 function updateActionRing(){
   const ring=document.getElementById('actionRing');
   if(!ring)return;
-  if(!selectedTile||buildMode){ring.style.display='none';return}
+  if(!selectedTile||buildMode||drag||showTileDetails){ring.style.display='none';return}
   const x=sx(selectedTile.x+.5),y=sy(selectedTile.y+.5);
   ring.style.display='block';
   ring.style.left=Math.max(70,Math.min(W-70,x))+'px';
@@ -2746,24 +2849,11 @@ canvas.addEventListener('pointermove',e=>{
     draw();
   }
 
-  if(buildMode && selectedBuildType){
-    const gx=Math.floor(worldX);
-    const gy=Math.floor(worldY);
-    buildPreview.style.display='block';
-    buildPreview.style.width=(buildW*TILE*camera.zoom)+'px';
-    buildPreview.style.height=(buildH*TILE*camera.zoom)+'px';
-    buildPreview.style.left=sx(gx)+'px';
-    buildPreview.style.top=sy(gy)+'px';
-    let ok=true;
-    if(selectedBuildType.startsWith('upgrade_')){
-      ok=rooms.some(r=>r.type===selectedBuildType.slice(8)&&worldX>=r.x&&worldX<r.x+r.w&&worldY>=r.y&&worldY<r.y+r.h&&(r.level||1)<3);
-    }else if(!FIXTURE_TYPES.includes(selectedBuildType)){
-      for(let x=gx;x<gx+buildW&&ok;x++)for(let y=gy;y<gy+buildH;y++)
-        if(!(selectedBuildType==='entrance'&&gy===1)&&(y<=0.5||!dugTiles.has(x+','+y)))ok=false;
-    }
-    buildPreview.classList.toggle('invalid',!ok);
-  } else {
-    buildPreview.style.display='none';
+  if(buildMode && selectedBuildType && !pendingBuild){
+    showBuildPreview(Math.floor(worldX),Math.floor(worldY));
+    document.getElementById('buildBar').style.display='none';
+  } else if(!buildMode){
+    hideBuildUI();
   }
 
   const r=rooms.find(r=>worldX>=r.x&&worldX<r.x+r.w&&worldY>=r.y&&worldY<r.y+r.h);
@@ -2781,7 +2871,7 @@ canvas.addEventListener('pointermove',e=>{
 canvas.addEventListener('pointerup',e=>{
   activePointers.delete(e.pointerId);
   if(activePointers.size<2)pinchDist=0;
-  canvas.releasePointerCapture(e.pointerId);
+  try{canvas.releasePointerCapture(e.pointerId)}catch(_){}
   const pos = getLocalPos(e);
   const dist = Math.hypot(pos.px-pointerDownPos.px, pos.py-pointerDownPos.py);
   const time = performance.now()-pointerDownTime;
@@ -2798,6 +2888,10 @@ canvas.addEventListener('pointerup',e=>{
   if(buildMode && selectedBuildType && !moved){
     const gx=Math.floor(worldX);
     const gy=Math.floor(worldY);
+    if(!buildConfirmed){
+      showBuildPreview(gx,gy);playSound('click');draw();return;
+    }
+    buildConfirmed=false;hideBuildUI();
     if(gx>=WORLD_MIN_X && gx+buildW<=WORLD_MAX_X && gy>=MIN_Y && gy+buildH<=MAX_Y){
       const isFixture=FIXTURE_TYPES.includes(selectedBuildType);
       const isUpgrade=selectedBuildType.startsWith('upgrade_');
@@ -3027,7 +3121,6 @@ canvas.addEventListener('pointerup',e=>{
       selectedTile={x:gx, y:gy};showTileDetails=false;
       selectedPerson=null;
       selectedObject=null;
-      addNotification(`📍 Feld (${gx}, ${gy}) ausgewählt`);
       contextMenu.style.display='none';
     } else {
       selectedTile=null;
@@ -3395,7 +3488,34 @@ function updatePeople(dt){
       continue;
     }
 
+    // Rettung: wer in einem Felsfeld steht, geht zum nächsten freien Feld
+    if(p.y>1.5&&!dugTiles.has(Math.floor(p.x)+','+Math.floor(p.y))&&
+       !(p.task&&p.task.type==='dig'&&p.task.phase==='action')){
+      const safe=nearestWalkable(p.x,p.y);
+      moveToward(p,safe.x,safe.y,dt*speed);
+      if(Math.hypot(p.x-safe.x,p.y-safe.y)<.3&&p.task)p.task.path=null;
+      continue;
+    }
     const task = p.task;
+    // Hängen-Wächter: bewegt sich 2,5 s nicht -> neu routen, dann Aufgabe lösen
+    if(task&&(task.phase==='go'||task.phase==='fetch'||task.phase==='carry')){
+      if(p._lx===undefined||Math.hypot(p.x-p._lx,p.y-p._ly)>.05){
+        p._lx=p.x;p._ly=p.y;p._stuckMs=0;
+      }else{
+        p._stuckMs=(p._stuckMs||0)+dt;
+        if(p._stuckMs>2500){
+          p._stuckMs=0;p._repaths=(p._repaths||0)+1;
+          if(p._repaths>=2){
+            p._repaths=0;
+            if(task.type==='build'){const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
+              if(r&&r.construction)r.construction.waiting=true}
+            p.barkText='Ich hänge fest, ich suche einen anderen Weg! 🔄';p.barkTimer=4000;
+            p.task=null;p.state='idle';p.idleTimer=0;continue;
+          }
+          task.path=null; // Weg neu berechnen
+        }
+      }
+    }else p._repaths=0;
     task.timeInPhase = (task.timeInPhase || 0) + dt;
 
     if(task.type==='deliver'){
@@ -3406,7 +3526,11 @@ function updatePeople(dt){
       if(!r||!r.construction){release();p.task=null;p.state='idle';continue}
       if(task.timeInPhase>20000){release();p.task=null;p.state='idle';p.idleTimer=0;assignCarriers(r);continue}
       const moveTo=(tx,ty)=>{
-        if(!task.path||!task.path.length)task.path=findPath(p.x,p.y,tx,ty,false);
+        if(!task.path||!task.path.length){
+          task.path=findPath(p.x,p.y,tx,ty,false);
+          if(!task.path){release();p.task=null;p.state='idle';p.idleTimer=0;
+            p.barkText='Kein Weg zur Baustelle! 🚧';p.barkTimer=4000;return false}
+        }
         if(task.path&&task.path.length){
           if(moveToward(p,task.path[0].x,task.path[0].y,dt*speed)){
             task.path.shift();return task.path.length===0;
@@ -3450,6 +3574,13 @@ function updatePeople(dt){
     if(task.phase === 'go'){
       if(!task.path || task.path.length === 0){
         task.path = findPath(p.x, p.y, task.targetX, task.targetY, task.type === 'dig');
+        if(!task.path){
+          if(task.type==='build'){const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
+            if(r&&r.construction)r.construction.waiting=true}
+          p.barkText='Da komme ich nicht hin! 🚧';p.barkTimer=4000;
+          addNotification(`🚧 ${p.name}: kein Weg zum Ziel – Aufgabe abgebrochen`);
+          p.task=null;p.state='idle';p.idleTimer=0;continue;
+        }
       }
       if(task.path && task.path.length > 0){
         const nextNode = task.path[0];
@@ -3775,10 +3906,38 @@ document.getElementById('tutorialAction').addEventListener('click',()=>{
   playSound('click');
 });
 updateTutorial();
-document.getElementById('ringDig').addEventListener('click',()=>{digBtn.click()});
-document.getElementById('ringBuild').addEventListener('click',()=>{openBuildMenu();playSound('click')});
+document.getElementById('buildConfirm').addEventListener('click',()=>{
+  if(!pendingBuild||!pendingBuild.valid)return;
+  buildConfirmed=true;
+  pointerDownPos={px:sx(pendingBuild.gx+.5),py:sy(pendingBuild.gy+.5)};
+  pointerDownTime=performance.now();
+  const rect=canvas.getBoundingClientRect();
+  canvas.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,
+    clientX:rect.left+sx(pendingBuild.gx+.5),clientY:rect.top+sy(pendingBuild.gy+.5),
+    pointerId:999,pointerType:'touch'}));
+});
+document.getElementById('buildCancel').addEventListener('click',()=>{
+  buildMode=false;selectedBuildType=null;hideBuildUI();playSound('click');draw();
+});
+document.getElementById('ringDig').addEventListener('click',()=>{
+  if(!selectedTile)return;
+  if(!isDiggable(selectedTile.x,selectedTile.y)){
+    const ring=document.getElementById('actionRing');
+    ring.classList.remove('shake');void ring.offsetWidth;ring.classList.add('shake');
+    addNotification('⛔ Nicht grabbar – erst ein Nachbarfeld ausgraben');
+    playSound('click');return;
+  }
+  digBtn.click();
+  selectedTile=null;showTileDetails=false;updateSelectionUI();draw();
+});
+document.getElementById('ringBuild').addEventListener('click',()=>{
+  selectedTile=null;showTileDetails=false;updateSelectionUI();
+  openBuildMenu();playSound('click');draw();
+});
 document.getElementById('ringInfo').addEventListener('click',()=>{
-  showTileDetails=!showTileDetails;updateSelectionUI();playSound('click')});
+  showTileDetails=true;updateSelectionUI();playSound('click');
+  document.getElementById('actionRing').style.display='none';
+});
 document.getElementById('ringClose').addEventListener('click',()=>{
   selectedTile=null;showTileDetails=false;updateSelectionUI();playSound('click')});
 // 88 Wisch nach unten schließt das Sheet
