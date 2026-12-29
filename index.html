@@ -416,7 +416,7 @@ background:rgba(16,12,8,.82);border:1px solid #8a6a3f;color:#d8d2c2;font-size:10
         <span class="cost">🪵 10 · 🪨 6</span>
       </button>
     </div>
-    <div class="note">Räume brauchen Licht + Tür + Wände, sonst ⚠ · Ausbau max. Stufe 3</div>
+    <div class="note">Raum wird komplett gebaut (Wände, Tür, Fackel inklusive) – ein Bewohner hämmert ihn fertig 🔨</div>
   </div>
 
   <div id="gameMenuModal">
@@ -813,6 +813,41 @@ function findPath(startX, startY, targetX, targetY, isDigTask=false){
   return [{x: targetX, y: targetY}];
 }
 
+function finishRoom(r,builder){
+  const wasUpgrade=!!(r.construction&&r.construction.upgrade);
+  if(r.construction&&r.construction.pendingLevel){
+    r.level=r.construction.pendingLevel;
+    const names={hut:['Hütte','Haus','Kolonie-Hof'],entrance:['Eingang','Stollen','Tiefenstollen'],
+      bedroom:['Schlafplatz','Schlafraum','Wohnquartier'],farm:['Farm','Gewächshaus','Pilzgrotte']};
+    r.name=names[r.type][r.level-1];
+  }
+  r.construction=null; r.built=true;
+  // Komplettbau: Wände, Tür und Fackel sind inklusive, nichts einzeln setzen
+  for(let x=r.x;x<r.x+r.w;x++)for(let y=r.y;y<r.y+r.h;y++)
+    if(!wallTiles.has(tileKey(x,y)))wallTiles.set(tileKey(x,y),'wood');
+  doorTiles.add(tileKey(r.x+Math.floor(r.w/2),r.y+r.h-1));
+  if(r.type==='bedroom'||r.type==='farm')torchTiles.add(tileKey(r.x+Math.floor(r.w/2),r.y));
+  invalidateLight();
+  addParticle(r.x+r.w/2,r.y+r.h/2,'#e8c878',18);
+  addFloatingText('✓ '+r.name,r.x+r.w/2,r.y-.3,'#8fe38f');
+  addNotification(wasUpgrade?`⬆ ${r.name} – Stufe ${r.level} fertig!`:`🏗 ${r.name} fertig gebaut (Wände, Tür, Fackel inklusive)`);
+  if(builder){builder.barkText=r.name+' ist fertig! 🔨';builder.barkTimer=4000}
+  updateQuests();saveGame();
+}
+function startConstruction(r,isUpgrade=false){
+  r.built=isUpgrade?r.built:false;
+  r.construction={progress:0,duration:r.type==='entrance'?5000:9000,upgrade:isUpgrade,
+    pendingLevel:isUpgrade?(r.level||1)+1:null,waiting:true};
+  assignBuilder(r);
+}
+function assignBuilder(r){
+  if(!r.construction)return false;
+  const idle=people.filter(pp=>!pp.task)
+    .sort((a,b)=>Math.hypot(a.x-r.x,a.y-r.y)-Math.hypot(b.x-r.x,b.y-r.y))[0];
+  if(!idle){r.construction.waiting=true;return false}
+  r.construction.waiting=false;
+  return assignTask('build',r.x+r.w/2,r.y+r.h-.5,{roomId:r.id},idle);
+}
 function assignTask(type, targetX, targetY, extraData, forcedPerson=null){
   let npc = forcedPerson || people.find(p => p.state === 'idle');
   if (!npc) {
@@ -822,7 +857,7 @@ function assignTask(type, targetX, targetY, extraData, forcedPerson=null){
   npc.task = { type, targetX, targetY, progress: 0, phase: 'go', path: null, extra: extraData || null, timeInPhase: 0 };
   npc.state = type;
   npc.idleTimer = 0;
-  const typeNames = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben' };
+  const typeNames = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen' };
   addNotification(`👤 ${npc.name} wurde beauftragt: ${typeNames[type] || type}`);
   return true;
 }
@@ -848,7 +883,7 @@ function getNearestRock(p){
 }
 
 function getShelterTarget(){
-  const bedroom = rooms.find(r => r.type === 'bedroom');
+  const bedroom = rooms.find(r => r.type === 'bedroom' && r.built!==false && !r.construction);
   if(bedroom) return { x: bedroom.x + bedroom.w/2, y: bedroom.y + bedroom.h - 0.5 };
   const entrance = rooms.find(r => r.type === 'entrance');
   if(entrance) return { x: entrance.x + 0.5, y: entrance.y + 0.5 };
@@ -1187,6 +1222,7 @@ function drawLighting(){
   for(const k of lampTiles){const [x,y]=k.split(',').map(Number);lantern(sx(x+.5),sy(y+.4),sz*3.4,[255,224,160],now)}
 }
 function roomQuality(r){
+  if(r.construction&&r.built===false) return {valid:false,score:Math.round(100*r.construction.progress/r.construction.duration),light:false,door:false,walls:0,missing:['Bau fertig 🔨']};
   if(r.type==='hut'||r.type==='entrance') return {valid:true,score:100,light:true,door:true,walls:1,missing:[]};
   let wallScore=0,tiles=0,hasLight=false,hasDoor=false;
   for(let x=r.x;x<r.x+r.w;x++)for(let y=r.y;y<r.y+r.h;y++){
@@ -1604,6 +1640,26 @@ function room(r){
     fill='#3a302b'; accent='#b69b62';
   }
 
+  if(r.construction){
+    const pct=Math.min(1,r.construction.progress/r.construction.duration);
+    ctx.fillStyle='rgba(70,110,160,.28)';ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle='rgba(150,200,255,.85)';ctx.lineWidth=1.6;ctx.setLineDash([6,4]);
+    ctx.strokeRect(x+1,y+1,w-2,h-2);ctx.setLineDash([]);
+    ctx.strokeStyle='#8a6a42';ctx.lineWidth=Math.max(2,w*.035);
+    for(const fx of [x+3,x+w-3]){ctx.beginPath();ctx.moveTo(fx,y+h);ctx.lineTo(fx,y);ctx.stroke()}
+    ctx.beginPath();ctx.moveTo(x,y+h*.45);ctx.lineTo(x+w,y+h*.45);ctx.stroke();
+    ctx.strokeStyle='rgba(138,106,66,.8)';
+    ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x+w,y);ctx.moveTo(x,y);ctx.lineTo(x+w,y+h);ctx.stroke();
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(x,y-16,w,9);
+    ctx.fillStyle='#8fe38f';ctx.fillRect(x+1,y-15,(w-2)*pct,7);
+    ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(8,9*camera.zoom)}px monospace`;ctx.textAlign='center';
+    ctx.fillText('🔨 '+Math.round(pct*100)+'%',x+w/2,y-20);
+    if(r.built===false){
+      ctx.fillStyle='#dfe9f5';ctx.font=`${Math.max(9,10*camera.zoom)}px monospace`;
+      ctx.fillText(r.name+' (Baustelle)',x+w/2,y+h/2);
+      return;
+    }
+  }
   ctx.fillStyle=fill; ctx.fillRect(x,y,w,h);
   ctx.strokeStyle=accent; ctx.lineWidth=Math.max(1,1.3*camera.zoom);
   ctx.strokeRect(x+0.5,y+0.5,w-1,h-1);
@@ -1912,7 +1968,7 @@ function drawPeople(){
         ctx.fillText('⛏️', x + (p.dir * 8 * camera.zoom) + swing, y - s*0.2 + bob);
         ctx.restore();
       } else if(p.task.phase === 'action'){
-        const ico = p.task.type==='wood'?'🪓':p.task.type==='stone'?'🔨':p.task.type==='water'?'🪣':'';
+        const ico = p.task.type==='build'?'🔨':p.task.type==='wood'?'🪓':p.task.type==='stone'?'🔨':p.task.type==='water'?'🪣':'';
         if(ico){ctx.save();ctx.font=`${Math.max(10,12*camera.zoom)}px monospace`;
           ctx.fillText(ico,x+(p.dir*9*camera.zoom)+Math.sin(now*.02)*4*camera.zoom,y-s*.18+bob);ctx.restore();}
       } else if(p.task.phase === 'return'){
@@ -2388,13 +2444,10 @@ canvas.addEventListener('pointerup',e=>{
         metal -= buildCostMetal;
         addFloatingText([buildCostWood?`-${buildCostWood}🪵`:'',buildCostStone?`-${buildCostStone}🪨`:'',buildCostMetal?`-${buildCostMetal}🔩`:''].filter(Boolean).join(' '), gx + buildW/2, gy, '#e56a6a');
         if(isUpgrade){
-          upgradeTarget.level=(upgradeTarget.level||1)+1;
-          const names={hut:['Hütte','Haus','Kolonie-Hof'],entrance:['Eingang','Stollen','Tiefenstollen'],
-            bedroom:['Schlafplatz','Schlafraum','Wohnquartier'],farm:['Farm','Gewächshaus','Pilzgrotte']};
-          upgradeTarget.name=names[upgradeTarget.type][upgradeTarget.level-1];
-          addNotification(`⬆ ${upgradeTarget.name} – Stufe ${upgradeTarget.level}!`);
-          addParticle(upgradeTarget.x+upgradeTarget.w/2,upgradeTarget.y+upgradeTarget.h/2,'#e8c878',16);
-          invalidateLight();saveGame();updateQuests();draw();return;
+          if(upgradeTarget.construction){addNotification('⚠ Dort wird schon gebaut');draw();return}
+          startConstruction(upgradeTarget,true);
+          addNotification(`🔨 Ausbau läuft: ${upgradeTarget.name} wird Stufe ${(upgradeTarget.level||1)+1}`);
+          saveGame();draw();return;
         }
         if(isFixture){
           const key=gx+','+gy;
@@ -2419,11 +2472,8 @@ canvas.addEventListener('pointerup',e=>{
           occupancy:0, maxOcc: selectedBuildType==='entrance'?4:6, level:1
         };
         rooms.push(newRoom);
-        addNotification(`🏗 ${newRoom.name} gebaut!`);
-        if(newRoom.type==='bedroom'||newRoom.type==='farm'){
-          const q=roomQuality(newRoom);
-          if(!q.valid)addNotification(`⚠ ${newRoom.name} braucht noch: ${q.missing.join(', ')} (Baumenü)`);
-        }
+        startConstruction(newRoom,false);
+        addNotification(`🔨 Baustelle: ${newRoom.name} wird komplett gebaut (Wände, Tür, Fackel inklusive)`);
 
         if(selectedBuildType === 'entrance'){
           // Vorherige Barks löschen und saubere Sequenz starten
@@ -2885,7 +2935,7 @@ function moveToward(p,tx,ty,amount){
 }
 
 function stateText(s){
-  const map = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', idle: '⏳ wartet' };
+  const map = { water: '💧 Wasser sammeln', wood: '🪵 Holz sammeln', stone: '🪨 Stein sammeln', dig: '⛏ Graben', build: '🔨 Bauen', idle: '⏳ wartet' };
   return map[s] || s;
 }
 
@@ -2894,7 +2944,7 @@ function updatePeople(dt){
   const isNight = hour >= 22 || hour < 5;
 
   for(const p of people){
-    const bedRoom = rooms.find(r => r.type === 'bedroom' && p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h);
+    const bedRoom = rooms.find(r => r.type === 'bedroom' && r.built!==false && !r.construction && p.x >= r.x && p.x < r.x+r.w && p.y >= r.y && p.y < r.y+r.h);
     if(bedRoom){
       const q=roomQuality(bedRoom);
       p.rested = Math.min(60000, p.rested + dt * 2 * (q.valid ? .7+q.walls*.6 : .35) * (1+.4*((bedRoom.level||1)-1)));
@@ -2923,6 +2973,8 @@ function updatePeople(dt){
       if(p.state !== 'idle') p.state = 'idle';
       p.idleTimer = (p.idleTimer || 0) + dt;
 
+      const waitingRoom=rooms.find(r=>r.construction&&r.construction.waiting);
+      if(waitingRoom){assignBuilder(waitingRoom);continue}
       if(p.idleTimer >= 8000 && !isNight){
         p.idleTimer = 0;
         const taskData = getRandomAutonomousTask(p);
@@ -2937,6 +2989,8 @@ function updatePeople(dt){
     task.timeInPhase = (task.timeInPhase || 0) + dt;
 
     if((task.phase === 'go' || task.phase === 'return') && task.timeInPhase >= 12000){
+      if(task.type==='build'){const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
+        if(r&&r.construction)r.construction.waiting=true}
       p.task = null;
       p.state = 'idle';
       p.idleTimer = 8500;
@@ -2971,7 +3025,12 @@ function updatePeople(dt){
         const pColor = task.type === 'water' ? '#5b9db4' : task.type === 'wood' ? '#8a6538' : task.type === 'stone' ? '#78848c' : '#70543e';
         addParticle(p.x, p.y + 0.1, pColor, 1);
       }
-      const duration = 4000;
+      const buildRoom=task.type==='build'?rooms.find(r=>r.id===(task.extra&&task.extra.roomId)):null;
+      const duration = buildRoom&&buildRoom.construction?buildRoom.construction.duration:4000;
+      if(buildRoom&&buildRoom.construction){
+        buildRoom.construction.progress=Math.min(duration,task.progress);
+        if(Math.random()<.3)addParticle(buildRoom.x+Math.random()*buildRoom.w,buildRoom.y+Math.random()*buildRoom.h,'#d8b878',1);
+      }
       if(task.progress >= duration){
         if(task.type === 'water'){
           water += 3;
@@ -3020,6 +3079,12 @@ function updatePeople(dt){
             }
             updateQuests();
           }
+        }
+        if(task.type==='build'){
+          const r=rooms.find(rr=>rr.id===(task.extra&&task.extra.roomId));
+          if(r&&r.construction)finishRoom(r,p);
+          p.task=null;p.state='idle';p.idleTimer=0;
+          continue;
         }
         task.phase = 'return';
         task.targetX = 14.2;
@@ -3101,8 +3166,8 @@ function loop(now){
     const curHour = Math.floor(clockMinutes / 60);
     if(curHour !== lastFarmHour){
       lastFarmHour = curHour;
-      const farmCount = rooms.filter(r => r.type === 'farm' && roomQuality(r).light).reduce((a,r)=>a+(r.level||1),0);
-      const darkFarms = rooms.filter(r => r.type === 'farm' && !roomQuality(r).light).length;
+      const farmCount = rooms.filter(r => r.type === 'farm' && r.built!==false && !r.construction && roomQuality(r).light).reduce((a,r)=>a+(r.level||1),0);
+      const darkFarms = rooms.filter(r => r.type === 'farm' && r.built!==false && !r.construction && !roomQuality(r).light).length;
       if(darkFarms > 0) addNotification('🌱 Farm ohne Licht produziert nichts – Fackel oder Lampe setzen!');
       if(farmCount > 0){
         const produced = farmCount * 2;
