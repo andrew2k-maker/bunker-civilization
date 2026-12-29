@@ -319,6 +319,33 @@ color:#e8c878;font-size:11px;letter-spacing:.06em;margin-bottom:5px}
 border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
 #tutorialAction:active{transform:scale(.96)}
 #tutorialSkip{background:none;border:0;color:#cbbfa5;cursor:pointer;font-size:11px}
+
+/* 92 Einheitliche Farb-Sprache */
+:root{--ok:#5ec95e;--bad:#e05a4a;--important:#e8c878;--plan:#6ab4e8}
+/* 88 Baumenü als Bottom-Sheet */
+#buildMenu{top:auto;left:0;right:0;bottom:0;transform:none;width:100%;max-width:560px;
+margin:0 auto;max-height:72dvh;overflow-y:auto;border-radius:20px 20px 0 0;
+padding:10px 14px calc(16px + env(safe-area-inset-bottom));animation:sheetUp .25s ease}
+@keyframes sheetUp{from{transform:translateY(60px);opacity:.4}to{transform:none;opacity:1}}
+.sheetHandle{width:44px;height:5px;border-radius:99px;background:#8a7a5a;margin:2px auto 6px}
+#buildMenu .cat{color:var(--important);font-size:12px;font-weight:700;letter-spacing:.04em;margin-top:4px}
+#buildMenu .row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#buildMenu button{min-height:62px;font-size:14px;border-radius:12px;text-align:left;padding:10px 12px}
+#buildMenu button .sub{font-size:11px}
+#buildMenu button .cost{font-size:12px}
+#buildMenu button.can{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
+#buildMenu button.cannot{border-color:var(--bad);opacity:.55;box-shadow:inset 3px 0 0 var(--bad)}
+/* 90 Aktions-Ring am Feld */
+#actionRing{position:absolute;z-index:33;width:0;height:0;display:none}
+#actionRing button{position:absolute;width:50px;height:50px;border-radius:50%;font-size:21px;
+background:rgba(23,18,8,.94);color:#fff;cursor:pointer;box-shadow:0 6px 18px #000a;
+transform:translate(-50%,-50%);transition:transform .12s}
+#actionRing button:active{transform:translate(-50%,-50%) scale(.9)}
+#ringDig{left:0;top:-58px;border:2px solid var(--ok)}
+#ringDig.bad{border-color:var(--bad);opacity:.6}
+#ringBuild{left:58px;top:0;border:2px solid var(--important)}
+#ringInfo{left:-58px;top:0;border:2px solid var(--plan)}
+#ringClose{left:0;top:58px;border:2px solid #8a7a5a;width:42px;height:42px;font-size:16px}
 </style>
 </head>
 <body>
@@ -377,6 +404,12 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
   </div>
 
   <div class="build-preview" id="buildPreview"></div>
+  <div id="actionRing">
+    <button id="ringDig" title="Graben">⛏</button>
+    <button id="ringBuild" title="Bauen">🏗</button>
+    <button id="ringInfo" title="Info">ℹ</button>
+    <button id="ringClose" title="Schließen">✕</button>
+  </div>
   <div id="tutorialCard">
     <div class="tHead"><span id="tutorialStep">Schritt 1/7</span>
       <button id="tutorialSkip" title="Anleitung überspringen">Überspringen ✕</button></div>
@@ -405,7 +438,8 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
 
   <div id="buildMenu">
     <button class="close" id="buildMenuClose">✕</button>
-    <h3>🏗 Raum bauen</h3>
+    <div class="sheetHandle"></div><h3>🏗 Bauen</h3>
+    <div class="cat">🏠 Räume – komplett gebaut</div>
     <div class="row">
       <button data-type="entrance" data-w="1" data-h="1" data-wood="10" data-stone="5">
         🚪 Eingang <span class="sub">1×1</span>
@@ -424,6 +458,7 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
         <span class="cost">🪵 14 · 🪨 8</span>
       </button>
     </div>
+    <div class="cat">🔥 Extras – Licht & Tür</div>
     <div class="row">
       <button data-type="torch" data-w="1" data-h="1" data-wood="1" data-stone="0">
         🔥 Fackel <span class="sub">Licht 1×1</span>
@@ -438,6 +473,7 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
         <span class="cost">🪵 2</span>
       </button>
     </div>
+    <div class="cat">🧱 Wände – optional</div>
     <div class="row">
       <button data-type="woodwall" data-w="1" data-h="1" data-wood="1" data-stone="0">
         🪵 Holzwand <span class="sub">Rückwand</span>
@@ -448,6 +484,7 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
         <span class="cost">🪨 1</span>
       </button>
     </div>
+    <div class="cat">⬆ Ausbau – dann auf Gebäude tippen</div>
     <div class="row">
       <button data-type="upgrade_hut" data-w="1" data-h="1" data-wood="20" data-stone="10">
         🏠 Hütte ausbauen <span class="sub">auf Hütte tippen</span>
@@ -470,7 +507,7 @@ border-radius:999px;padding:8px 15px;font-weight:700;cursor:pointer}
         <span class="cost">🪵 10 · 🪨 6</span>
       </button>
     </div>
-    <div class="note">Raum wird komplett gebaut (Wände, Tür, Fackel inklusive) – ein Bewohner hämmert ihn fertig 🔨</div>
+    <div class="note">🟢 bezahlbar · 🔴 Material fehlt · 🟡 wichtig · 🔵 Bauplan<br>Raum wird komplett gebaut – ein Bewohner hämmert ihn fertig 🔨</div>
   </div>
 
   <div id="gameMenuModal">
@@ -504,6 +541,7 @@ const viewport=document.getElementById('viewport');
 let W=0,H=0,DPR=1;
 let paused=false, selectedPerson=null;
 let selectedTile=null;
+let showTileDetails=false;
 let selectedObject=null;
 let dugTiles=new Set();
 let wallTiles=new Map();   // key -> 'wood' | 'stone' (gesetzte Rückwände)
@@ -2564,12 +2602,26 @@ function drawSelection(){
   }
 }
 
+
+function updateActionRing(){
+  const ring=document.getElementById('actionRing');
+  if(!ring)return;
+  if(!selectedTile||buildMode){ring.style.display='none';return}
+  const x=sx(selectedTile.x+.5),y=sy(selectedTile.y+.5);
+  ring.style.display='block';
+  ring.style.left=Math.max(70,Math.min(W-70,x))+'px';
+  ring.style.top=Math.max(150,Math.min(H-170,y))+'px';
+  const dig=document.getElementById('ringDig');
+  const canDig=isDiggable(selectedTile.x,selectedTile.y);
+  dig.classList.toggle('bad',!canDig);
+  dig.title=canDig?'Graben (1💧)':'Nicht grabbar';
+}
 function updateSelectionUI(){
   if(selectedTile){
     const key = selectedTile.x+','+selectedTile.y;
     const isDug = dugTiles.has(key);
     const isSurface = selectedTile.y <= 0.5;
-    tileInfo.style.display = 'flex';
+    tileInfo.style.display = showTileDetails?'flex':'none';
     const wallName=wallTiles.get(key)==='wood'?'Holzwand':wallTiles.get(key)==='stone'?'Steinwand':isDug?'Felswand':'—';
     tileInfo.querySelector('.coords').textContent = `Feld (${selectedTile.x}, ${selectedTile.y}) · 💡${Math.round(lightLevelAt(selectedTile.x,selectedTile.y)*100)}% · ${wallName}`;
     
@@ -2618,6 +2670,7 @@ function draw(){
   drawRocks();
   drawSurfaceProps();
   drawPeople();
+  updateActionRing();
   drawLighting();
   drawDigHints();
   drawUndergroundAtmosphere();
@@ -2971,7 +3024,7 @@ canvas.addEventListener('pointerup',e=>{
     // 6. Felder
     const gx=Math.floor(worldX), gy=Math.floor(worldY);
     if(gx>=WORLD_MIN_X && gx<WORLD_MAX_X && gy>=MIN_Y && gy<=MAX_Y){
-      selectedTile={x:gx, y:gy};
+      selectedTile={x:gx, y:gy};showTileDetails=false;
       selectedPerson=null;
       selectedObject=null;
       addNotification(`📍 Feld (${gx}, ${gy}) ausgewählt`);
@@ -3094,6 +3147,10 @@ function openBuildMenu(){
       const affordable = wood >= woodReq && stone >= stoneReq && metal >= metalReq;
       costSpan.style.color = affordable ? '#79b879' : '#e56a6a';
     }
+  });
+  document.querySelectorAll('#buildMenu .row button').forEach(btn=>{
+    const afford=wood>=+(btn.dataset.wood||0)&&stone>=+(btn.dataset.stone||0)&&metal>=+(btn.dataset.metal||0);
+    btn.classList.toggle('can',afford);btn.classList.toggle('cannot',!afford);
   });
   buildMenu.style.display='flex';
 }
@@ -3718,6 +3775,19 @@ document.getElementById('tutorialAction').addEventListener('click',()=>{
   playSound('click');
 });
 updateTutorial();
+document.getElementById('ringDig').addEventListener('click',()=>{digBtn.click()});
+document.getElementById('ringBuild').addEventListener('click',()=>{openBuildMenu();playSound('click')});
+document.getElementById('ringInfo').addEventListener('click',()=>{
+  showTileDetails=!showTileDetails;updateSelectionUI();playSound('click')});
+document.getElementById('ringClose').addEventListener('click',()=>{
+  selectedTile=null;showTileDetails=false;updateSelectionUI();playSound('click')});
+// 88 Wisch nach unten schließt das Sheet
+let sheetTouchY=null;
+buildMenu.addEventListener('touchstart',e=>{sheetTouchY=e.touches[0].clientY},{passive:true});
+buildMenu.addEventListener('touchend',e=>{
+  if(sheetTouchY!==null&&e.changedTouches[0].clientY-sheetTouchY>70&&buildMenu.scrollTop<=0)closeBuildMenu();
+  sheetTouchY=null;
+},{passive:true});
 setTimeout(()=>{forecastCheck();updateHints()},6000);
 resize();
 updateQuests();
